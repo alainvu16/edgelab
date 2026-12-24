@@ -11,9 +11,13 @@ var App = (function () {
       streakDays: 0, lastDay: ''
     };
   }
+  // a save that can't be read is set aside, never thrown away, before anything new is written over it
+  function keepDamaged(raw) { try { if (raw) localStorage.setItem('edgelab.damaged', raw); } catch (e) {} }
   function load() {
-    try { var raw = localStorage.getItem(KEY); S = raw ? JSON.parse(raw) : null; } catch (e) { S = null; }
+    var raw = null;
+    try { raw = localStorage.getItem(KEY); S = raw ? JSON.parse(raw) : null; } catch (e) { S = null; }
     if (!S || typeof S !== 'object' || Array.isArray(S)) {
+      if (raw) keepDamaged(raw);
       // main save missing or damaged: fall back to the newest backup copy before starting fresh
       var b = baks(); S = null;
       for (var i = b.length - 1; i >= 0 && !S; i--) if (validState(b[i].state)) S = b[i].state;
@@ -22,6 +26,13 @@ var App = (function () {
     if (Object.isFrozen(S)) S = JSON.parse(JSON.stringify(S));
     var d = defaults();
     for (var k in d) if (S[k] === undefined) S[k] = d[k];
+    // one section damaged (null, text or a list where an object belongs): take that section from the newest good backup, keep the rest
+    var isObj = function (x) { return !!x && typeof x === 'object' && !Array.isArray(x); };
+    ['session', 'chess', 'xq', 'poker', 'mkt'].forEach(function (k) {
+      if (isObj(S[k])) return; keepDamaged(raw);
+      var good = baks().filter(function (x) { return x && isObj(x.state) && isObj(x.state[k]); }).pop();
+      S[k] = good ? JSON.parse(JSON.stringify(good.state[k])) : d[k];
+    });
   }
   var saveT = null, cloudT = null, cloudDoc = null, cloudBak = null, cloudStatus = 'off', cloudHadData = false, saveFail = false;
   function writeLocal() {
@@ -740,7 +751,7 @@ var App = (function () {
   var GRADES = {
     best: ['good', 'Best move'], great: ['good', 'Great'], good: ['ok', 'Good'],
     inacc: ['warn', 'Inaccuracy'], mistake: ['warn', 'Mistake'], blunder: ['bad', 'Blunder'],
-    right: ['good', 'Correct'], wrong: ['bad', 'Not quite'], info: ['ok', 'Coach']
+    right: ['good', 'Correct'], half: ['ok', 'Half credit'], wrong: ['bad', 'Not quite'], info: ['ok', 'Coach']
   };
   // "I don't know": an honest skip. It counts as a miss (so the question comes back later), shows the answer, and teaches it.
   var idkAt = 0;
@@ -800,7 +811,7 @@ var App = (function () {
   function coachNote(grade, text, extra) { return coachMove(grade, text, extra, true); } // summaries (round done, line learned, biggest swing): shown, never counted
   function coachHTML(grade, text, extra) {
     var counted = grade && grade !== 'info' && (moveMode === 'skip' || moveMode === 'helped' ? 'nocount' : tally());
-    if (counted && moveMode !== 'helped' && typeof EG !== 'undefined') EG.note(subjNow(), { right: 1, best: 1, great: 1, good: 1, inacc: 0.5 }[grade] || 0);
+    if (counted && moveMode !== 'helped' && typeof EG !== 'undefined') EG.note(subjNow(), { right: 1, best: 1, great: 1, good: 1, inacc: 0.5, half: 0.5 }[grade] || 0);
     var fade = counted === true ? fadeNote(grade) : '';
     var g = GRADES[grade] || GRADES.info;
     if (grade === 'wrong' && Date.now() - idkAt < 1500) g = ['ok', 'Here’s how it works'];

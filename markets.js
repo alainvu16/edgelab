@@ -104,107 +104,223 @@ var MK = (function () {
   Q.forEach(function (q) { if (TOPICS.indexOf(q[0]) < 0) TOPICS.push(q[0]); });
   var TITLES = ['Rookie', 'Intern', 'Analyst', 'Associate', 'Trader', 'Senior trader', 'Portfolio manager', 'Head of desk', 'Market wizard'];
 
+  ML.build(Q);
   function st() {
-    var m = App.S.mkt;
-    if (m.level == null) { m.level = 1; m.xp = 0; m.topic = {}; m.q = {}; m.best = 0; m.day = ''; m.today = 0; m.goal = 15; m.simR = 0; m.simN = 0; m.sim = 1; m.answered = 0; m.correct = 0; }
+    var m = App.S.mkt, num = function (k, d) { if (typeof m[k] !== 'number' || !isFinite(m[k])) m[k] = d; };
+    // defaults for a new save, and repairs for a damaged one (only the broken fields change)
+    if (m.level == null) m.day = '';
+    ['topic', 'q'].forEach(function (k) { if (!m[k] || typeof m[k] !== 'object' || Array.isArray(m[k])) m[k] = {}; });
+    num('level', 1); num('xp', 0); num('best', 0); num('today', 0); num('goal', 15); num('simR', 0); num('simN', 0); num('sim', 1); num('answered', 0); num('correct', 0);
+    m.level = Math.max(1, m.level);
+    ML.init(m); // before the day changes: the last day you played is what old progress is dated by
     var d = new Date().toDateString(); if (m.day !== d) { m.day = d; m.today = 0; }
     return m;
   }
   function xpFor(lv) { return 60 * lv * lv; }
-  function topicSkill(t) { var m = st(); return m.topic[t] || 1; } // 1..5
-  var recentQ = []; // the last questions shown, never repeated back-to-back even when the pool is small
-  function pickQ() {
-    var m = st(), cap = Math.min(5, 1 + Math.floor((m.level - 1) / 1.5));
-    var fresh = function (i) { return recentQ.indexOf(i) < 0; };
-    var due = Q.map(function (q, i) { return i; }).filter(function (i) {
-      var r = m.q[i]; var q = Q[i];
-      if (!fresh(i)) return false;
-      if (q[1] > Math.min(cap, topicSkill(q[0]) + 1)) return false;
-      if (!r) return true;
-      return r.box < 4 && (m.answered - r.at) >= [3, 4, 8, 15][r.box];
-    });
-    // too few due (e.g. after several misses in a row): widen to anything at your level you haven't just seen
-    if (due.length < 4) due = due.concat(Q.map(function (q, i) { return i; }).filter(function (i) { return fresh(i) && due.indexOf(i) < 0 && Q[i][1] <= Math.max(2, cap) && !(m.q[i] && m.answered - m.q[i].at < 4); }));
-    if (!due.length) due = Q.map(function (q, i) { return i; }).filter(function (i) { return fresh(i) && Q[i][1] <= Math.max(2, cap); });
-    // prefer missed ones (once they're due), then weakest topics, then new
-    due.sort(function (a, b) {
-      var ra = m.q[a], rb = m.q[b];
-      var sa = (ra && ra.box === 0 ? -3 : 0) + topicSkill(Q[a][0]) + (ra ? 1 : 0) + Math.random() * 1.5;
-      var sb = (rb && rb.box === 0 ? -3 : 0) + topicSkill(Q[b][0]) + (rb ? 1 : 0) + Math.random() * 1.5;
-      return sa - sb;
-    });
-    var pick = due[0];
-    recentQ.push(pick); if (recentQ.length > 8) recentQ.shift();
-    return pick;
-  }
-  function record(i, ok, combo) {
-    var m = st(), q = Q[i];
-    m.answered++; m.today++; if (ok) m.correct++; App.S.session.sinceBreak = 0;
-    var r = m.q[i] || { box: 0, at: 0 };
-    r.box = ok ? Math.min(4, r.box + 1) : 0; r.at = m.answered; if (!ok) r.miss = (r.miss || 0) + 1; m.q[i] = r;
-    var t = m.topic[q[0]] || 1;
-    m.topic[q[0]] = Math.max(1, Math.min(5, t + (ok ? (q[1] >= t ? .34 : .15) : -.25)));
-    var gain = ok ? (10 + 5 * q[1]) * (1 + Math.min(4, combo) * .25) : 0;
-    m.xp += Math.round(gain);
-    var up = false;
+  function topicSkill(t) { var x = +st().topic[t]; return x >= 1 && x <= 5 ? x : 1; } // 1..5
+  // What to ask next: ideas due today by real calendar days, misses waiting for a second try, or something new (mktlearn.js decides).
+  // Returns { id: idea, qi: question number (or 'g:drill'), why, teach }.
+  function pickQ(opt) { return ML.choose(st(), Q, opt); }
+  // Save one answer. credit: 1 = right on your own, 0.5 = right after seeing choices, 0 = miss.
+  function record(it, credit, combo, sure) {
+    var m = st(), i = typeof it.qi === 'number' ? it.qi : null, topic = i == null ? ML.IDEAS[it.id].topic : Q[i][0], lv = i == null ? ML.IDEAS[it.id].lv + 1 : Q[i][1];
+    m.answered++; m.today++; m.correct += credit; App.S.session.sinceBreak = 0;
+    if (i != null && !it.timeout) { // the old per-question record: the Edge check and the baseline still read it
+      var r = m.q[i] && typeof m.q[i] === 'object' ? m.q[i] : { box: 0, at: 0 };
+      if (credit !== .5) r.box = credit ? Math.min(4, (r.box || 0) + 1) : 0;
+      r.at = m.answered; if (!credit) r.miss = (r.miss || 0) + 1; m.q[i] = r;
+    }
+    var t = topicSkill(topic), step = credit === 1 ? (lv >= t ? .34 : .15) : credit ? .05 : -.25;
+    m.topic[topic] = Math.max(1, Math.min(5, t + step));
+    var gain = Math.round(credit * (10 + 5 * lv) * (1 + Math.min(4, combo) * .25)), up = false;
+    m.xp += gain;
     while (m.xp >= xpFor(m.level)) { m.level++; up = true; }
     if (up) App.celebrate('level');
+    var sched = ML.grade(m, it, credit, sure);
     App.save();
-    return { gain: Math.round(gain), up: up };
+    return { gain: gain, up: up, next: sched.next };
   }
   function titleOf(lv) { return TITLES[Math.min(TITLES.length - 1, lv - 1)]; }
 
   // ---------- question runner ----------
+  // You answer first: type it, work the number, or make the call. Choices appear only when you ask for them, and count half.
+  var WHY = { review: 'Review', again: 'Second try', basic: 'The basic first', 'new': 'New idea', extra: 'Extra practice', rapid: 'Speed round' };
+  var SURE = [['guess', 'Guessing'], ['think', 'Fairly sure'], ['sure', 'Certain']];
+  function stepsHTML(title, list) { return '<div class="panel" style="gap:6px"><span class="eyebrow">' + title + '</span><ol class="small steps">' + list.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol></div>'; }
+  // the question to show: a number drill with fresh numbers, or a bank question answered in words
+  function makeAsk(it) {
+    var a = typeof it.qi === 'number' ? ML.ASK[it.qi] : { gen: it.qi.slice(2) };
+    if (a.gen) { var d = ML.D[a.gen](Math.round(st().aim)); d.lv = typeof it.qi === 'number' ? Q[it.qi][1] : ML.IDEAS[it.id].lv + 1; return d; }
+    var q = Q[it.qi]; return { kind: a.key ? 'text' : 'pick', q: a.q, key: a.key, row: q, at: q[3][0], lv: q[1] };
+  }
+  // choices for someone who's stuck: the answer plus the usual mistakes
+  function choicesFor(d) {
+    var out = [], seen = {}, add = function (t, ok, why) { if (!seen[t] && out.length < 4) { seen[t] = 1; out.push({ t: t, ok: ok, why: why }); } };
+    if (d.kind === 'num') {
+      add(ML.show(d.a, d.u), true); d.bad.forEach(function (b) { if (isFinite(b[0]) && Math.abs(b[0] - d.a) > Math.max(d.tol, Math.abs(d.a) * .006, .0051)) add(ML.show(b[0], d.u), false, b[1]); });
+      [1.5, .5, 2, 1.25].forEach(function (k) { add(ML.show((d.a || 4) * k, d.u), false, 'That doesn’t come out of the steps below. Work through them one at a time.'); });
+    } else if (d.kind === 'call') d.opts.forEach(function (t) { var g = ML.gradeCall(d, t); add(t, t === d.at, g.why); });
+    else d.row[3].forEach(function (t, k) { add(t, k === 0); });
+    return out.sort(function () { return Math.random() - .5; });
+  }
+  // what this answer had, what it missed, and why the full answer is right
+  function explainText(d, g) {
+    var li = [], q = function (a) { return a.map(function (h) { return '“' + esc(h) + '”'; }).join(' and '); };
+    if (g.said) li.push('You said ' + q([g.said]) + '. That goes against the answer.');
+    else if (g.opposite) li.push('You have the direction backwards: you said ' + q([g.opposite.said]) + ', and it goes the other way.');
+    else if (g.like) li.push('It sounds like a common mix-up: “' + esc(g.like.t) + '”. That’s a different thing.');
+    else if (g.have.length) li.push('You had part of it: ' + q(g.have) + '.');
+    if (g.need.length && !g.opposite && !g.said) li.push('What was missing: ' + q(g.need) + '.');
+    return li.concat([esc(d.row[4])]);
+  }
+  // two misses on an idea: the basic it rests on is taught first, from the bank's own easiest question or a worked example
+  function teachHTML(it) {
+    var idea = ML.IDEAS[it.id], qs = idea.qs.filter(function (i) { return !ML.ASK[i].gen; }).sort(function (a, b) { return (a === it.qi ? 9 : 0) + Q[a][1] - ((b === it.qi ? 9 : 0) + Q[b][1]); }), body;
+    if (qs.length) { var q = Q[qs[0]]; body = '<p><b>' + esc(ML.ASK[qs[0]].q) + '</b></p><p>' + esc(q[3][0]) + '.</p><p class="small mute">' + esc(q[4]) + '</p>'; }
+    else { var d = ML.D[ML.ASK[idea.qs[0]].gen](1); body = '<p><b>Worked example.</b> ' + esc(d.q) + '</p><ol class="small" style="margin:0;padding-left:20px">' + d.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>'; }
+    var from = it.forId && it.forId !== it.id ? 'You missed “' + esc(ML.IDEAS[it.forId].name) + '” twice. It rests on this, so learn this first.' : 'You missed this twice, so here it is again from the start.';
+    return '<div class="panel" style="border-color:var(--accent);gap:8px"><span class="eyebrow">The basic first</span><h2>' + esc(idea.name) + '</h2><p class="small">' + from + '</p>' + body + '</div><button class="btn primary" id="gotb" style="width:100%">Got it: ask me</button>';
+  }
+  // a real quote that fits what you just answered, about every fourth question; never the one you saw last
+  var sinceQ = 2;
+  function quoteHTML(id, topic) {
+    if (++sinceQ < 4 || typeof SAGES === 'undefined') return '';
+    var want = MKT_QUOTES[id] || MKT_QUOTES[topic]; if (!want) return '';
+    var rows = SAGES.filter(function (r) { return want.some(function (w) { return r[0].indexOf(w) === 0; }); }); if (!rows.length) return '';
+    var fresh = rows.filter(function (r) { return !App.recentHas('mktQuote', r[0].slice(0, 30)); }), r = (fresh.length ? fresh : rows)[Math.floor(Math.random() * (fresh.length || rows.length))];
+    App.recentAdd('mktQuote', r[0].slice(0, 30), 12); sinceQ = 0;
+    return '<blockquote class="mq small">“' + esc(r[0]) + '”<cite class="mute">' + esc(r[1]) + ' · ' + esc(r[3]) + '</cite></blockquote>';
+  }
+  function whenText(n) { return n <= 0 ? 'later today' : n === 1 ? 'tomorrow' : 'in ' + n + ' days'; }
   function runQuiz(container, count, onDone, opts) {
     opts = opts || {};
-    var n = 0, combo = 0, right = 0, rapid = !!opts.rapid, timer = null;
+    var n = 0, combo = 0, right = 0, rapid = !!opts.rapid, timer = null, tapped = false;
     function ask() {
       clearInterval(timer);
-      if (count && n >= count) return onDone(right, n);
-      var m = st(), i = pickQ(), q = Q[i];
+      if (count && n >= count) return onDone(Math.round(right * 10) / 10, n);
+      show(pickQ({ rapid: rapid }));
+    }
+    function show(it) {
+      var m = st(), topic = typeof it.qi === 'number' ? Q[it.qi][0] : ML.IDEAS[it.id].topic;
       // Oct 18 (learn first): the first time a topic comes up, a short concept card teaches it before the first question (not in rapid fire)
-      m.intro = m.intro || {}; var cardT = typeof MKT_CARDS !== 'undefined' && MKT_CARDS[q[0]];
-      if (!rapid && cardT && !m.intro[q[0]]) {
-        container.innerHTML = '<div class="panel" style="border-color:var(--accent);gap:8px"><span class="eyebrow">New topic · learn it first</span><h2>' + esc(q[0]) + '</h2><p>' + esc(cardT.idea) + '</p><ul class="small">' + cardT.points.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul><p class="small mute">Example: ' + esc(cardT.example) + '</p></div><button class="btn primary" id="gotc" style="width:100%">Got it: ask me</button>';
-        container.querySelector('#gotc').onclick = function () { m.intro[q[0]] = Date.now(); App.save(); ask(); };
+      if (!m.intro || typeof m.intro !== 'object') m.intro = {};
+      var cardT = typeof MKT_CARDS !== 'undefined' && MKT_CARDS[topic];
+      if (!rapid && cardT && !m.intro[topic]) {
+        container.innerHTML = '<div class="panel" style="border-color:var(--accent);gap:8px"><span class="eyebrow">New topic · learn it first</span><h2>' + esc(topic) + '</h2><p>' + esc(cardT.idea) + '</p><ul class="small">' + cardT.points.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul><p class="small mute">Example: ' + esc(cardT.example) + '</p></div><button class="btn primary" id="gotc" style="width:100%">Got it: ask me</button>';
+        container.querySelector('#gotc').onclick = function () { m.intro[topic] = Date.now(); App.save(); tapped = true; show(it); };
         return;
       }
-      var order = [0, 1, 2, 3].sort(function () { return Math.random() - .5; });
-      // A question you missed before comes back in a different shape (a true/false check of one answer),
-      // so you have to know the idea, not remember which button was right.
-      var rec = m.q[i], tf = !rapid && rec && rec.miss && rec.box < 2 && Math.random() < 0.6;
-      var cand = tf ? (Math.random() < 0.5 ? 0 : 1 + Math.floor(Math.random() * (q[3].length - 1))) : 0;
-      var lvPct = Math.round(100 * (m.xp - xpFor(m.level - 1)) / (xpFor(m.level) - xpFor(m.level - 1)));
-      container.innerHTML = '<div class="row"><span class="pill acc">' + q[0] + '</span><span class="pill">' + '●'.repeat(q[1]) + '<span class="mute">' + '●'.repeat(5 - q[1]) + '</span></span><span class="grow"></span>' + (combo >= 2 ? '<span class="pill good">×' + (1 + Math.min(4, combo) * .25).toFixed(2) + ' combo</span>' : '') + (rapid ? '<span class="mono small" id="rt"></span>' : '') + '</div>' +
-        '<div class="bar"><i style="width:' + Math.max(0, Math.min(100, lvPct)) + '%"></i></div>' +
-        '<h2>' + esc(q[2]) + '</h2>' + (tf
-          ? '<div class="panel" style="gap:6px"><span class="eyebrow">Second look · is this answer right?</span><p style="font-size:16px">' + esc(q[3][cand]) + '</p></div><div class="list"><button class="btn opt" data-k="' + (cand === 0 ? 0 : 1) + '">Yes, that’s right</button><button class="btn opt" data-k="' + (cand === 0 ? 1 : 0) + '">No, that’s wrong</button>' + App.idkBtn('k') + '</div>'
-          : '<div class="list">' + order.map(function (k) { return '<button class="btn opt" data-k="' + k + '">' + esc(q[3][k]) + '</button>'; }).join('') + App.idkBtn('k') + '</div>') + '<div id="fb"></div>' +
-        (count ? '<p class="small mute">' + (n + 1) + ' of ' + count + '</p>' : '');
-      var answered = false;
-      function answer(k, btn) {
-        if (answered) return; answered = true; clearInterval(timer);
-        var ok = k === 0;
-        combo = ok ? combo + 1 : 0; if (ok) right++;
-        var res = record(i, ok, combo);
-        $$('[data-k]', container).forEach(function (b) { if (+b.dataset.k === 0) b.classList.add('right'); else if (b === btn) b.classList.add('wrong'); });
-        var m2 = st();
-        if (rapid && combo > m2.best) { m2.best = combo; App.save(); }
-        $('#fb', container).innerHTML = App.coachHTML(ok ? 'right' : 'wrong', (tf ? '<b>The right answer:</b> ' + esc(q[3][0]) + '<br>' : '') + esc(q[4]), ok ? '<span class="mono small">+' + res.gain + ' XP</span>' : '<span class="small mute">It’ll come back after a few other questions.</span>') +
-          (res.up ? App.coachHTML('info', '<b>Promoted to ' + titleOf(m2.level) + '!</b> Level ' + m2.level + '. Harder questions are now in rotation.') + WZ.card('level', true) : '') +
+      if (it.teach && !it.taught) {
+        container.innerHTML = teachHTML(it);
+        container.querySelector('#gotb').onclick = function () { it.taught = 1; tapped = true; show(it); };
+        return;
+      }
+      var d = makeAsk(it);
+      var askSure = !rapid && d.kind !== 'pick' && (m.answered % 3 === 1 || (m.ideas[it.id] && m.ideas[it.id].sw)), sure = null, hinted = false, answered = false, left = 0;
+      container.innerHTML = '<div class="flow" style="display:grid;gap:14px"><div class="row"><span class="eyebrow grow">' + esc(topic) + ' · ' + WHY[it.why] + '</span><span class="small mute mono">' + (rapid ? '<span id="rt"></span> · ' : '') + (count ? (n + 1) + '/' + count : combo >= 2 ? combo + ' in a row' : '') + '</span></div>' +
+        '<h2' + (d.kind === 'text' ? ' class="noterm"' : '') + ' style="line-height:1.35">' + esc(d.q) /* no tap-for-definition until you've answered: the definition is often the answer */ + '</h2><div id="aw"></div></div><div id="fb" style="display:grid;gap:12px"></div>';
+      var aw = $('#aw', container);
+      aw.style.cssText = 'display:grid;gap:10px';
+
+      function typeBox() {
+        var minus = d.kind === 'num' && /minus/i.test(d.q);
+        aw.innerHTML = '<div class="row" style="gap:8px">' + (minus ? '<button class="btn" id="pm" aria-label="Switch between plus and minus" style="flex:none;min-width:48px">+/−</button>' : '') +
+          '<input id="ans" class="grow" type="text" ' + (d.kind === 'num' ? 'inputmode="decimal" ' : '') + 'autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Your answer" placeholder="' + (d.kind === 'num' ? 'Your number' : d.kind === 'call' ? 'Make your call' : 'Your answer, in a few words') + '" style="min-width:0;width:100%;box-sizing:border-box;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:17px;font-family:inherit"></div>' +
+          '<p class="small" id="hint" hidden></p><button class="btn primary" id="chk" style="width:100%">Check</button>' +
+          (rapid ? '<button class="btn ghost" id="stuck">Skip</button>' : '<button class="btn ghost" id="stuck">I’m stuck: show choices (half credit)</button>');
+        var inp = $('#ans', aw);
+        if (minus) $('#pm', aw).onclick = function () { var x = inp.value.trim(); inp.value = /^[-−]/.test(x) ? x.slice(1) : '-' + x; inp.focus(); };
+        inp.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); check(); } };
+        $('#chk', aw).onclick = check;
+        $('#stuck', aw).onclick = rapid ? function () { finish(0, { text: 'Skipped.' }); } : showChoices;
+        if (tapped) try { inp.focus({ preventScroll: true }); } catch (e) {} // only right after a tap: a phone won't open the keyboard otherwise
+      }
+      function hint(t) { var h = $('#hint', aw); h.hidden = false; h.textContent = t; }
+      function check() {
+        if (answered) return;
+        var said = $('#ans', aw).value.trim(), g = d.kind === 'num' ? ML.gradeNum(d, said) : d.kind === 'call' ? ML.gradeCall(d, said) : ML.gradeText(d.row, d.key, said);
+        if (g.bad) return hint(d.kind === 'num' ? (said ? 'Type one number, like 12.5 or -3.' : 'Type your number first. A rough try beats a blank.') : 'Type something first. Even a rough guess helps it stick.');
+        // half of the idea is there: say so once and let them finish it
+        if (d.kind === 'text' && !g.ok && !hinted && g.have.length && g.missing === 1 && !g.said && !g.like && !g.opposite) { hinted = true; return hint('Part of that is right, but a piece is missing. Add it, or press Check again to see the answer.'); }
+        if (d.kind === 'call' && g.unclear && !hinted) { hinted = true; return hint('I can’t find a clear call in that. Say what you would do or which one you pick.'); }
+        try { $('#ans', aw).blur(); } catch (e) {}
+        if (!askSure) return finish(g.ok ? 1 : 0, { said: said, g: g });
+        aw.innerHTML = '<div class="panel" style="gap:8px"><p class="small">Your answer: <b>' + esc(said) + '</b></p><span class="eyebrow">How sure are you?</span><div class="btns">' + SURE.map(function (s) { return '<button class="btn" data-sure="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div></div>';
+        $$('[data-sure]', aw).forEach(function (b) { b.onclick = function () { sure = b.dataset.sure; finish(g.ok ? 1 : 0, { said: said, g: g }); }; });
+      }
+      function showChoices() {
+        var ch = choicesFor(d);
+        aw.innerHTML = '<p class="small mute">' + (d.kind === 'pick' ? 'Pick one.' : 'Right from here counts half. Try to rule out the wrong ones instead of guessing.') + '</p><div class="list">' + ch.map(function (c, k) { return '<button class="btn opt" data-k="' + k + '">' + esc(c.t) + '</button>'; }).join('') + App.idkBtn('k') + '</div>';
+        $$('[data-k]', aw).forEach(function (b) {
+          b.onclick = function () {
+            if (answered) return; var c = ch[+b.dataset.k];
+            $$('[data-k]', aw).forEach(function (x) { var y = ch[+x.dataset.k]; if (y && y.ok) x.classList.add('right'); else if (x === b) x.classList.add('wrong'); });
+            finish(c && c.ok ? .5 : 0, c ? { said: c.t, choice: true, g: d.kind === 'text' || d.kind === 'pick' ? ML.gradeText(d.row, d.key || '', c.t) : { why: c.why } } : { text: 'Not knowing is fine: read the steps and you’ll get another go.' });
+          };
+        });
+      }
+      function finish(credit, x) {
+        if (answered) return; answered = true; clearInterval(timer); $('h2', container).classList.remove('noterm');
+        var before = JSON.stringify(st()), c0 = combo, r0 = right, res;
+        function save(cr) { combo = cr === 1 ? c0 + 1 : cr ? c0 : 0; right = r0 + cr; res = record(it, cr, combo, sure); var m2 = st(); if (rapid && combo > m2.best) { m2.best = combo; App.save(); } }
+        save(credit);
+        var g = x.g || {}, m2 = st(), full = d.kind === 'num' ? ML.show(d.a, d.u) : d.at, head, steps;
+        if (credit) head = (credit === 1 ? '<b>' + esc(full) + '</b>' : 'Right: <b>' + esc(full) + '</b>. It comes back after the same wait, so next time you can get it on your own.');
+        else if (x.text) head = esc(x.text) + ' The answer: <b>' + esc(full) + '</b>.';
+        else if (d.kind === 'num' || d.kind === 'call') head = 'You said <b>' + esc(x.said) + '</b>; it’s <b>' + esc(full) + '</b>. ' + esc(g.why || '');
+        else head = 'The answer is <b>' + esc(full) + '</b>.';
+        if (d.steps) steps = stepsHTML(credit ? 'How it works out' : 'Step by step', d.steps.map(esc));
+        else steps = !credit && x.said ? stepsHTML('What went wrong', explainText(d, g)) : '<p class="small">' + esc(d.row[4]) + '</p>';
+        if (sure === 'sure' && !credit) head += '<br><b>You were certain and it was wrong.</b> Those are the ones that cost money, so it’s on your “sure but wrong” list now.';
+        var back = it.timeout ? 'Out of time doesn’t change your review dates.' : !credit ? 'It comes back in a few questions, then again tomorrow.' : 'Next review: ' + whenText(res.next) + '.';
+        aw.innerHTML = x.choice ? aw.innerHTML : x.said ? '<p class="small mute">Your answer: ' + esc(x.said) + '</p>' : '';
+        $('#fb', container).className = 'flow';
+        $('#fb', container).innerHTML = App.coachHTML(credit === 1 ? 'right' : credit ? 'half' : 'wrong', head, credit ? '<span class="mono small">+' + res.gain + ' XP</span>' : '') + steps + quoteHTML(it.id, topic) + '<p class="small mute" id="bk2">' + back + '</p>' +
+          (d.kind === 'text' && !x.choice && x.said ? '<button class="linkb small mute" id="flip">' + (credit ? 'I actually had it wrong' : 'My answer meant the same thing') + '</button>' : '') +
+          (res.up ? App.coachHTML('info', '<b>Promoted to ' + titleOf(m2.level) + '!</b> Level ' + m2.level + '.') + WZ.card('level', true) : '') +
           (m2.today === m2.goal ? App.coachHTML('info', '<b>Daily goal hit: ' + m2.goal + ' questions.</b> Keep going or bank it.') : '') +
           '<button class="btn primary" id="nq" style="width:100%">' + (count && n + 1 >= count ? 'Finish' : 'Next') + '</button>';
-        $('#nq', container).onclick = function () { n++; if (!count && !rapid && n % 10 === 0) App.checkpoint(ask); else ask(); };
+        // the phone checks key words, not meaning, so you can overrule it: put the save back as it was and grade it the other way
+        $('#flip', container).onclick = function () {
+          var old = JSON.parse(before), m3 = App.S.mkt; Object.keys(m3).forEach(function (k) { delete m3[k]; }); Object.assign(m3, old);
+          credit = credit ? 0 : 1; m3.flips = (m3.flips || 0) + 1; save(credit);
+          $('#bk2', container).textContent = credit ? 'Counted as right. Next review: ' + whenText(res.next) + '.' : 'Counted as a miss. It comes back in a few questions, then again tomorrow.'; this.remove();
+        };
+        $('#nq', container).onclick = function () { n++; tapped = true; if (!count && !rapid && n % 10 === 0) App.checkpoint(ask); else ask(); };
         $('#nq', container).scrollIntoView({ block: 'nearest' });
       }
-      $$('[data-k]', container).forEach(function (b) { b.onclick = function () { answer(+b.dataset.k, b); }; });
+      if (d.kind === 'pick') showChoices(); else typeBox();
       if (rapid) {
-        var left = Math.max(6, 15 - Math.floor(combo / 3));
+        left = Math.max(20, 45 - Math.floor(combo / 2) * 5);
         var el = $('#rt', container); el.textContent = left + 's';
-        timer = setInterval(function () { left--; if (el) el.textContent = left + 's'; if (left <= 0) { clearInterval(timer); answer(-1, null); } }, 1000);
+        timer = setInterval(function () { if (!document.body.contains(el)) return clearInterval(timer); left--; el.textContent = left + 's'; if (left <= 0) { it.timeout = true; finish(0, { text: 'Out of time.' }); } }, 1000);
       }
     }
     ask();
+  }
+
+  // ---------- what you remember (Dec 23): after about 7 and 30 days away, from real answers, never estimated ----------
+  function pct(x) { return x[0] ? Math.round(100 * x[1] / x[0]) + '%' : '—'; }
+  function dateIn(n) { return App.addDays(new Date(), n).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
+  function memNote(x, first) { return x[0] ? x[0] + ' check' + (x[0] === 1 ? '' : 's') + (x[0] < 10 ? ' so far' : '') : first == null ? 'Answer some questions to start' : first === 0 ? 'First check: today' : 'First check: about ' + dateIn(first); }
+  function memoryCard() {
+    var r = ML.memory(st());
+    return '<button class="item" id="mem" style="flex-direction:column;align-items:stretch;gap:8px"><div class="row"><span class="t grow">What you remember</span><span class="end">›</span></div><div class="row" style="gap:12px;align-items:flex-start">' +
+      [['After 7 days', r.d7, r.first7], ['After 30 days', r.d30, r.first30]].map(function (x) { return '<span class="grow" style="flex:1"><span class="s">' + x[0] + '</span><br><span class="mono" style="font-size:22px;color:var(--fg)">' + pct(x[1]) + '</span><br><span class="s">' + memNote(x[1], x[2]) + '</span></span>'; }).join('') + '</div><span class="s">' + (r.due ? r.due + ' idea' + (r.due === 1 ? '' : 's') + ' to review today' : r.seen ? 'Nothing due right now' : 'No ideas learned yet') + (r.sureWrong.length ? ' · ' + r.sureWrong.length + ' sure but wrong' : '') + '</span></button>';
+  }
+  function memoryScreen() {
+    App.screen('What you remember', function (v) {
+      var r = ML.memory(st()), most = Math.max(1, Math.max.apply(null, r.ladder)), name = function (id) { return esc(ML.IDEAS[id].name); };
+      function box(t, x, first) { return '<div class="stat"><span class="v">' + pct(x) + '</span><span class="k">' + t + '</span><span class="small mute">' + memNote(x, first) + '</span></div>'; }
+      function sureRow(k, t) { var x = r.sure[k]; return '<div class="row"><span class="small grow">' + t + '</span><span class="mono small">' + (x[0] ? pct(x) + ' right · ' + x[0] + ' answer' + (x[0] === 1 ? '' : 's') : 'no answers yet') + '</span></div>'; }
+      v.innerHTML = '<div><span class="eyebrow">Markets</span><h1>What you remember</h1><p class="mute small">When an idea comes back after days away, that answer is the real test. Half credit counts half.</p></div>' +
+        '<div class="stats" style="grid-template-columns:1fr 1fr">' + box('Right after about 7 days (6 to 15)', r.d7, r.first7) + box('Right after 30 days (28 or more)', r.d30, r.first30) + '</div>' +
+        '<div class="panel" style="gap:8px"><h3>Where your ideas are</h3><p class="small mute">' + r.seen + ' of ' + r.total + ' ideas started. Each right review moves an idea down one line. A miss sends it back to the top.</p>' + r.ladder.map(function (c, i) { return '<div class="row"><span class="small" style="width:92px">Every ' + (ML.STEPS[i] === 1 ? 'day' : ML.STEPS[i] + ' days') + '</span><div class="bar grow"><i style="width:' + c / most * 100 + '%"></i></div><span class="mono small mute" style="width:32px;text-align:right">' + c + '</span></div>'; }).join('') + '<p class="small">Due today: <b>' + r.due + '</b> · tomorrow: <b>' + r.tomorrow + '</b></p></div>' +
+        '<div class="panel" style="gap:8px"><h3>Sure but wrong</h3>' + (r.sureWrong.length ? '<p class="small mute">You said “Certain” and missed these. Each one clears when you get it right on a later day.</p><ul class="small">' + r.sureWrong.map(function (id) { return '<li>' + name(id) + '</li>'; }).join('') + '</ul>' : '<p class="small mute">None right now. About one question in three asks how sure you are.</p>') + sureRow('sure', 'When you say “Certain”') + sureRow('think', 'When you say “Fairly sure”') + sureRow('guess', 'When you say “Guessing”') + '</div>' +
+        (r.shaky.length ? '<div class="panel" style="gap:8px"><h3>Shaky right now</h3><p class="small mute">Missed at the last test. They come back first.</p><ul class="small">' + r.shaky.slice(0, 12).map(function (id) { return '<li>' + name(id) + '</li>'; }).join('') + '</ul></div>' : '') +
+        '<button class="btn primary" id="mgo" style="width:100%">' + (r.due ? 'Review what’s due' : 'Keep learning') + '</button>';
+      $('#mgo', v).onclick = function () { App.screen('Learning', function (vv) { runQuiz(vv, 0, function () {}); }); };
+    });
   }
 
   // ---------- chart simulator ----------
@@ -293,7 +409,7 @@ var MK = (function () {
       var acc = m.answered ? Math.round(100 * m.correct / m.answered) : 0;
       var weakest = TOPICS.slice().sort(function (a, b) { return topicSkill(a) - topicSkill(b); });
       v.innerHTML = '<div><span class="eyebrow">Markets · level ' + m.level + '</span><h1>' + titleOf(m.level) + '</h1><p class="mute small">' + m.xp + ' XP · ' + (xpFor(m.level) - m.xp) + ' to ' + titleOf(m.level + 1) + '</p></div>' +
-        '<div class="bar"><i style="width:' + Math.max(0, Math.min(100, lvPct)) + '%"></i></div>' + App.playNowBtn('mkt') +
+        '<div class="bar"><i style="width:' + Math.max(0, Math.min(100, lvPct)) + '%"></i></div>' + App.playNowBtn('mkt') + memoryCard() + // stays above the fold: "Pick it myself" hides everything after the coach
         '<div class="panel"><div class="row"><h3 class="grow">Today: ' + m.today + ' / ' + m.goal + ' questions</h3>' + (m.today >= m.goal ? '<span class="pill good">Goal hit</span>' : '') + '</div><div class="bar"><i style="width:' + Math.min(100, m.today / m.goal * 100) + '%;background:var(--good)"></i></div></div>' +
         (function () { var r = report()[0]; return '<div class="coach ok"><div class="h"><span class="pill ok">Coach</span></div><p>' + r.text + '</p><button class="btn sm" id="repgo">' + r.action + ' ›</button></div>'; })() +
         '<div class="btns"><button class="btn" id="go">Keep learning</button><button class="btn" id="rp">Rapid fire</button><button class="btn" id="sm">Chart practice</button></div>' +
@@ -307,10 +423,11 @@ var MK = (function () {
           var s = topicSkill(t);
           return '<div class="row"><span style="width:96px" class="small">' + t + '</span><div class="bar grow"><i style="width:' + (s / 5 * 100) + '%"></i></div><span class="mono small mute" style="width:40px;text-align:right">' + s.toFixed(1) + '</span></div>';
         }).join('') + '</div>' +
-        '<p class="small mute">Questions adapt: missed ones come back, weak topics show up more, and harder questions unlock as you rank up. Focus now: ' + weakest[0] + ' and ' + weakest[1] + '. Learning material, not investment advice.</p>';
+        '<p class="small mute">You answer first, choices come only if you’re stuck. Ideas come back after 1, 3, 7, 16 and 35 days; a miss comes back in the same session and again the next day. Questions get harder when you cruise and easier when you struggle. Focus now: ' + weakest[0] + ' and ' + weakest[1] + '. Learning material, not investment advice.</p>';
       $('#go', v).onclick = function () { App.screen('Learning', function (vv) { runQuiz(vv, 0, function () {}); }); };
       App.wirePlayNow(v, 'mkt');
       $('#rp', v).onclick = rapid;
+      $('#mem', v).onclick = memoryScreen;
       $('#repgo', v).onclick = report()[0].go;
       $('#sm', v).onclick = simScreen;
       if (typeof TB !== 'undefined') $('#tbs', v).onclick = TB.home; $('#mo', v).onclick = MO.home; $('#mc', v).onclick = MC.home; $('#tp', v).onclick = TP.home; $('#sl', v).onclick = TP.strategies;
@@ -320,7 +437,7 @@ var MK = (function () {
     App.screen('Rapid fire', function (vv) {
       var start = st().best;
       runQuiz(vv, 12, function (right, n) {
-        vv.innerHTML = '<div class="panel"><h2>' + right + ' / ' + n + '</h2><p>' + (st().best > start ? 'New best streak: ' + st().best + '!' : 'Best streak: ' + st().best + '. The clock gets shorter as your streak grows.') + '</p><div class="btns"><button class="btn primary" id="ag">Again</button><button class="btn" id="dn">Done</button></div></div>';
+        vv.innerHTML = '<div class="panel"><h2>' + right + ' / ' + n + '</h2><p>' + (st().best > start ? 'New best streak: ' + st().best + '!' : 'Best streak: ' + st().best + '. Typed numbers against the clock, which gets shorter as your streak grows.') + '</p><div class="btns"><button class="btn primary" id="ag">Again</button><button class="btn" id="dn">Done</button></div></div>';
         $('#ag').onclick = function () { App.checkpoint(function () { App.back(); rapid(); }); };
         $('#dn').onclick = function () { App.back(); };
       }, { rapid: true });
@@ -375,20 +492,20 @@ var MK = (function () {
     var m = st(), out = [];
     var weak = TOPICS.filter(function (t) { return m.topic[t] != null; }).sort(function (a, b) { return topicSkill(a) - topicSkill(b); });
     if (m.answered >= 10 && weak.length) out.push({ sev: 1 - topicSkill(weak[0]) / 5, text: 'Weakest topic' + (weak[1] ? 's' : '') + ': <b>' + weak[0] + '</b>' + (weak[1] ? ' and <b>' + weak[1] + '</b>' : '') + '. Questions lean on them until the skill bars catch up.', action: 'Keep learning', go: function () { App.screen('Learning', function (vv) { runQuiz(vv, 0, function () {}); }); } });
-    var missed = Object.keys(m.q || {}).filter(function (i) { return m.q[i].box === 0; }).length;
-    if (missed >= 3) out.push({ sev: Math.min(1, missed / 10), text: missed + ' questions you missed are queued to come back until you get them right twice.', action: 'Review now', go: function () { App.screen('Learning', function (vv) { runQuiz(vv, 0, function () {}); }); } });
+    var due = ML.memory(m).due;
+    if (due >= 3) out.push({ sev: Math.min(1, due / 20), text: due + ' ideas are due for review today, before they fade.', action: 'Review now', go: function () { App.screen('Learning', function (vv) { runQuiz(vv, 0, function () {}); }); } });
     if (m.simN >= 5 && m.simR / m.simN < 0) out.push({ sev: 0.5, text: 'Chart practice is net negative (' + m.simR.toFixed(1) + 'R over ' + m.simN + '). Trade less: when the chart is choppy, staying flat is the pro move.', action: 'Chart practice', go: simScreen });
     if (!out.length) out.push({ sev: 0, text: m.answered < 10 ? 'Answer a dozen questions and the coach will show where to focus.' : 'Balanced so far. Push into Momentum Lab and Macro Desk for the real-data work.', action: 'Momentum Lab', go: MO.home });
     return out.sort(function (a, b) { return b.sev - a.sev; });
   }
   function quick() {
     var out = [], rep = report()[0];
-    out.push({ label: 'Markets questions', why: rep.sev > 0.15 ? rep.text : 'Adaptive questions; misses come back until they stick.', go: function () { App.screen('Learning', function (vv) { runQuiz(vv, 0, function () {}); }); }, quota: 1, w: 1.5 });
+    out.push({ label: 'Markets questions', why: rep.sev > 0.15 ? rep.text : 'You answer first; each idea comes back just before you’d forget it.', go: function () { App.screen('Learning', function (vv) { runQuiz(vv, 0, function () {}); }); }, quota: 1, w: 1.5 });
     if (typeof TP !== 'undefined') out.push({ label: 'Read the month (real data)', why: 'See the forces, call the leader, check against reality.', go: TP.readMonth, quota: 4, w: 1.3 });
     if (typeof MO !== 'undefined') out.push({ label: 'Rotation Replay', why: 'Pick what the 12-1 rule holds on a real month.', go: MO.replay, quota: 4, w: 1.2 });
     if (typeof MC !== 'undefined' && MC.eventReplay) out.push({ label: 'Event Replay', why: 'Real market episodes, real outcomes.', go: MC.eventReplay, quota: 3, w: 1 });
     if (typeof TB !== 'undefined' && TB.hasQuiz()) out.push({ label: 'ToneBot course: next lesson', why: 'Read the next lesson of the bot’s course, then quiz it; misses come back as a second look.', go: function () { TB.courseContinue(''); }, quota: 1, w: 1.2 });
-    out.push({ label: 'Rapid fire', why: 'Speed round; the clock shrinks as your streak grows.', go: rapid, quota: 1, w: .7 });
+    out.push({ label: 'Rapid fire', why: 'Typed numbers against the clock, which shrinks as your streak grows.', go: rapid, quota: 1, w: .7 });
     return out;
   }
   // ---------- baseline test (Oct 18): every topic gets a basic question; right → a harder one. Topic skill, which concept cards you
@@ -429,7 +546,7 @@ var MK = (function () {
         var m = st(), total = 0, known = [], learn = [];
         m.intro = m.intro || {};
         TOPICS.forEach(function (t) { var sc = score[t] || 0; total += sc; m.topic[t] = [1, 2.5, 4][sc]; if (sc >= 1) { m.intro[t] = m.intro[t] || Date.now(); known.push(t); } else learn.push(t); });
-        m.level = Math.max(1, Math.min(7, 1 + Math.floor(total / 4))); m.xp = Math.max(xpFor(m.level - 1), Math.min(m.xp, xpFor(m.level) - 1)); m.placed = 1;
+        m.level = Math.max(1, Math.min(7, 1 + Math.floor(total / 4))); m.xp = Math.max(xpFor(m.level - 1), Math.min(m.xp, xpFor(m.level) - 1)); m.placed = 1; m.aim = Math.max(1, Math.min(4, 1 + (m.level - 1) / 2));
         App.save();
         App.baselineSave('mkt', { headline: titleOf(m.level) + ' · ' + known.length + ' of ' + TOPICS.length + ' topics known', level: m.level, known: known, total: total,
           lines: ['<b>Topics you know:</b> ' + (known.length ? known.join(', ') : 'none yet') + '.', '<b>Topics to learn first:</b> ' + (learn.length ? learn.join(', ') : 'none: you know the basics everywhere') + '.', '<b>Level:</b> ' + m.level + ' · ' + titleOf(m.level) + ' (' + total + ' of ' + (TOPICS.length * 2) + ' points).'],

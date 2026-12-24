@@ -221,5 +221,5 @@ var MM = (function () {
     });
   }
   function summary() { var m = st(); return 'Level ' + m.lv + (m.best ? ' · best ' + m.best + '/' + ROUND : ' · stocks + mental math'); }
-  return { drill: drill, summary: summary, makeQ: makeQ, st: st };
+  return { drill: drill, summary: summary, makeQ: makeQ, st: st, STOCK: STOCK };
 })();
