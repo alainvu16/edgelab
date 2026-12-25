@@ -415,6 +415,44 @@ var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].rep
   }
   await p.evaluate(function () { App.tab('home'); LN.screen('chess'); }); await shot(p, 'ln-remember'); ok('What you remember opens, with the first test on it', await p.evaluate(function () { return /Then and now/.test(document.querySelector('#main').textContent); }));
 
+  // no choice may give itself away: the answer is as often the lowest as the highest, written like the others, and board choices never say check
+  var g = await p.evaluate(function () {
+    var out = { bad: [], rank: {}, board: [], word: {} }, r, plain = function (h) { return String(h).replace(/<[^>]+>/g, ''); };
+    function numbers(name, texts) { // texts: the right one first
+      var v = texts.map(function (t) { return parseFloat(plain(t).replace(/[^0-9.\-]/g, '')); }), dp = texts.map(function (t) { return (plain(t).match(/\.\d+/) || [''])[0].length; }), k = out.rank[name] = out.rank[name] || [0, 0, 0, 0];
+      if (texts.length !== 4 || new Set(texts.map(plain)).size !== 4 || new Set(dp).size > 1) out.bad.push([name, texts.map(plain)]);
+      k[v.filter(function (x) { return x < v[0]; }).length]++;
+    }
+    var first = function (o) { return o.filter(function (x) { return x.ok; }).concat(o.filter(function (x) { return !x.ok; })).map(function (x) { return x.t; }); };
+    for (r = 0; r < 30; r++) {
+      Object.keys(ML.D).forEach(function (k) { var d = ML.D[k](1 + r % 5); if (d.kind === 'num') numbers('Markets', first(MK.choicesFor(d))); });
+      [MM.GEN, MM.STOCK].forEach(function (G) { Object.keys(G).forEach(function (k) { numbers('Quick Math', first(G[k](1 + r % 5).o)); }); });
+      for (var j = 0; j < 5; j++) ['betmath', 'implied'].forEach(function (k) { var q = PK.GEN[k](1 + r % 8); if (q.num) numbers('poker', [q.ans].concat(q.opts.filter(function (o) { return o !== q.ans; }))); });
+    }
+    ['chess', 'xq'].forEach(function (k) { var s = LN.SETS[k]; s.ideas.forEach(function (i) { var d = s.make(i.id, s.pick ? s.pick(i.id, LN.st(k), false) : 'g', 2, LN.st(k)); if (d.kind !== 'board') return; d.mount(document.createElement('div'), function () {}); d.opts().forEach(function (o) { if (/check|[+#]/i.test(o[0])) out.board.push([i.id, o[0]]); }); }); });
+    [['Markets', MK.Q, 3], ['Think', TH.Q, 2]].forEach(function (b) { var n = 0; b[1].forEach(function (q) { var l = q[b[2]].map(function (t) { return t.length; }); if (l[0] > Math.max.apply(0, l.slice(1))) n++; }); out.word[b[0]] = Math.round(100 * n / b[1].length); });
+    out.word.Street = Math.round(100 * STREET.filter(function (x) { return x[4].length > Math.max(x[5].length, x[6].length); }).length / STREET.length); return out; });
+  ok('number choices: four different ones, all written alike', !g.bad.length, g.bad.slice(0, 5));
+  Object.keys(g.rank).forEach(function (k) { var t = g.rank[k].reduce(function (a, b) { return a + b; }), sh = g.rank[k].map(function (n) { return Math.round(100 * n / t); }); ok(k + ' numbers: the answer is lowest to highest ' + sh.join(', ') + '% of the time', t < 60 || sh.every(function (x) { return x >= 12 && x <= 38; }), sh); });
+  ok('chess and xiangqi choices never say check or checkmate', !g.board.length, g.board.slice(0, 5));
+  ok('word choices: the right one is the longest no more than 4 times in 10', Object.keys(g.word).every(function (k) { return g.word[k] <= 40; }), g.word);
+
+  // Quick Math: typed first, choices count half, the clock ends a question
+  await p.evaluate(function () { App.S.math = null; App.tab('home'); MM.st().lv = 3; MM.drill({ allTimed: true }); }); await shot(p, 'ln-quickmath-q');
+  ok('Quick Math asks you to type first, no choices showing', await p.evaluate(function () { return !!document.querySelector('#main #ans') && !document.querySelector('#main #aw [data-k]'); }));
+  await p.click('#stuck'); await shot(p, 'ln-quickmath-stuck'); await p.evaluate(function () { var d = window.__d; [].some.call(document.querySelectorAll('#main #aw [data-k]'), function (b) { if (ML.gradeNum(d, b.textContent.replace(/[^0-9.]/g, '')).ok) { b.click(); return true; } }); });
+  await p.waitForSelector('#nq'); ok('Quick Math: right from the choices is not a full point, and the shortcut shows', await p.evaluate(function () { return MM.st().n === 1 && MM.st().ok === 0 && /Shortcut:/.test(document.querySelector('#fb').textContent); }));
+  await p.waitForTimeout(420); await p.click('#nq'); ok('Quick Math: the timed question shows its clock', await p.evaluate(function () { return /\d+ s/.test((document.querySelector('#main #clk') || {}).textContent || ''); })); await shot(p, 'ln-quickmath-clock');
+  await p.evaluate(function () { App.tab('home'); App.screen('t', function (v) { v.innerHTML = '<div id="q"></div>'; LN.question(v.firstChild, 'math', LN.SETS.math.make('tip', 'g', 1), { eyebrow: '', end: '', clock: 1 }, function (c) { window.__c = c; return {}; }, function () {}); }); });
+  await p.waitForSelector('#nq'); ok('Quick Math: out of time counts as a miss and shows the answer', await p.evaluate(function () { return window.__c === 0 && /Time’s up/.test(document.querySelector('#fb').textContent); }));
+
+  // poker drills: a number is typed, choices only when stuck
+  var pk = async function (how) { await p.evaluate(function () { App.tab('home'); App.S.poker.level = 8; PK.drills(); }); var n = 0; while (n++ < 40 && !await p.evaluate(function () { return !!document.querySelector('#main #ob #ans'); })) { await p.evaluate(function () { App.back(); PK.drills(); }); }
+    var t = await p.evaluate(function () { return App.S.poker.total; }); if (how === 'type') { await shot(p, 'ln-pokerdrill-q'); await p.fill('#ans', '987'); await p.click('#chk'); } else { await p.click('#stuck'); await shot(p, 'ln-pokerdrill-stuck'); await p.click('#ob [data-i="0"]'); }
+    await p.waitForTimeout(100); return p.evaluate(function (t) { return { n: App.S.poker.total - t, fb: document.querySelector('#main #fb').textContent, k: document.querySelectorAll('#main #ob [data-i]').length }; }, t); };
+  r1 = await pk('type'); ok('poker drill: a typed miss is counted once and says your number and the right one', r1.n === 1 && /You said 987; it’s/.test(r1.fb), r1);
+  r1 = await pk('stuck'); ok('poker drill: stuck gives choices, and picking one ends the question', r1.n === 1 && r1.k >= 4 && r1.fb.length > 20, r1);
+
   // the plan uses it, bets stay off chess
   var pl = await p.evaluate(function () { var kinds = {}; for (var d = 0; d < 10; d++) { App.S.pace.plan = null; ['chess', 'poker', 'xq'].forEach(function (k) { var m = LN.st(k); m.newN = 0; }); App.S.lastPlan = 0; PC.plan().items.forEach(function (i) { kinds[i.k + '/' + i.kind] = 1; }); } return Object.keys(kinds); });
   ok('the daily plan holds reviews or new ideas outside Markets, or a path step', pl.some(function (x) { return !/^mkt/.test(x); }), pl); ok('Learn: no errors', !p.errs.length, p.errs); await p.context().close();

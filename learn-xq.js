@@ -66,7 +66,8 @@
     return best + ':' + (done[best] ? Math.floor(Math.random() * 4) : 0);
   }
   // ---------- words for moves ----------
-  function said(s, m) { var c = s.b[m.t], t = after(s, m); return up(NM[s.b[m.f][1]]) + ' ' + XQ.sqName(m.f) + (c ? ' takes ' + NM[c[1]] + ' on ' : ' to ') + XQ.sqName(m.t) + (!E.legal(t).length ? ', checkmate' : E.inCheck(t, t.turn) ? ', check' : ''); }
+  function said(s, m, quiet) { // quiet: as a choice, where "check" would give the answer away
+    var c = s.b[m.t], t = after(s, m); return up(NM[s.b[m.f][1]]) + ' ' + XQ.sqName(m.f) + (c ? ' takes ' + NM[c[1]] + ' on ' : ' to ') + XQ.sqName(m.t) + (quiet ? '' : !E.legal(t).length ? ', checkmate' : E.inCheck(t, t.turn) ? ', check' : ''); }
   function best1(s, two) { return two ? E.legal(s).filter(function (m) { return XQ.forcesMate2(s, m); })[0] : XQ.mateIn1(s)[0]; }
   function whyWrong(p, stage, s, m, rs) {
     var sol = stage ? best1(s) : p.sol[0], t = after(s, m), out = [], reps = E.legal(t), mate = p.kind !== 'win', h = XQ.threat(t), chk = E.inCheck(t, t.turn), theirs = XQ.mateIn1(t)[0];
@@ -109,7 +110,7 @@
     d.opts = function () { // stuck: the right move and up to three that look tempting
       var sol = stage ? best1(s) : first, pos = E.clone(s), rs = E.rootScoresTimed(E.clone(s), 2, 500), sc = {}, top; rs.forEach(function (r) { sc[r.move.f + '-' + r.move.t] = r.score; }); top = sc[sol.f + '-' + sol.t]; d.full = said(pos, sol);
       var bad = E.legal(s).filter(function (m) { return !same(m, sol) && E.legal(after(s, m)).length && (p.kind === 'win' ? top - sc[m.f + '-' + m.t] >= 100 : p.kind === 'mate' || stage || !XQ.forcesMate2(s, m)); }).map(function (m) { var t = after(s, m); return [(m.cap ? 2 : 0) + (E.inCheck(t, t.turn) ? 2 : 0) + (m.f === sol.f ? 1 : 0) + Math.random(), m]; }).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 3);
-      return [[said(pos, sol), true]].concat(bad.map(function (x) { return [said(pos, x[1]), false, function () { return whyWrong(p, stage, pos, x[1], rs); }]; }));
+      return [[said(pos, sol, true), true]].concat(bad.map(function (x) { return [said(pos, x[1], true), false, function () { return whyWrong(p, stage, pos, x[1], rs); }]; }));
     };
     return d;
   }

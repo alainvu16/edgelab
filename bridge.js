@@ -1,4 +1,4 @@
-// ===================== BRIDGE: RULES, BIDDING AND PLAY (v92) =====================
+// ===================== BRIDGE: RULES, BIDDING AND PLAY (v93) =====================
 // Scoring from pagat.com/auctionwhist/bridge.html (duplicate). Seats: 0 you, 1 left, 2 partner, 3 right. Cards as in cards-app.js (suits 0 spades, 1 hearts, 2 diamonds, 3 clubs).
 // A call is 0 pass, 1 to 35 a bid (level by level, clubs diamonds hearts spades no trump), 36 double.
 // Bidding is a list of rules that everyone can read. The same rule that makes a bot bid tells the others what the bid means, so bots, coach and explanations always agree.

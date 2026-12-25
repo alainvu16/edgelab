@@ -1,4 +1,4 @@
-// ===================== BRIDGE ON THE SCREEN (v92) =====================
+// ===================== BRIDGE ON THE SCREEN (v93) =====================
 // Rules, bidding and bots are in bridge.js, the match around it is in gametable.js. Progress: S.br
 // Bids are judged against the bidding rules first, then by playing the deal out: a bid that does as well is fine too.
 var BB = (function () {

@@ -72,10 +72,10 @@ var LN = (function () {
     }
     ask();
   }
-  // One question from start to finish. saved(credit) stores it and says what happens next; next() moves on. opt.test: a baseline question, no choices
+  // One question from start to finish. saved(credit) stores it and says what happens next; next() moves on. opt.test: a baseline question, no choices; opt.clock: seconds to answer in
   function question(v, k, d, opt, saved, next) {
     var over = false, hinted = false, t = null;
-    v.innerHTML = '<div class="flow" style="display:grid;gap:14px"><div class="row"><span class="eyebrow grow">' + opt.eyebrow + '</span><span class="small mute mono">' + opt.end + '</span></div>' + (d.show || '') + '<h2 class="noterm" style="line-height:1.35">' + d.q + '</h2>' + (d.hintHTML || '') + '<div id="bd"></div><div id="aw" style="display:grid;gap:10px"></div></div><div id="fb" style="display:grid;gap:12px"></div>';
+    v.innerHTML = '<div class="flow" style="display:grid;gap:14px"><div class="row"><span class="eyebrow grow">' + opt.eyebrow + '</span><span class="small mute mono">' + opt.end + '</span></div>' + (d.show || '') + '<h2 class="noterm" style="line-height:1.35">' + d.q + '</h2>' + (d.hintHTML || '') + (opt.clock ? '<div><div style="height:4px;border-radius:2px;background:var(--line);overflow:hidden"><div id="bar" style="height:100%;width:100%;background:var(--accent);transition:width .25s linear"></div></div><p class="small mute mono" id="clk">' + opt.clock + ' s</p></div>' : '') + '<div id="bd"></div><div id="aw" style="display:grid;gap:10px"></div></div><div id="fb" style="display:grid;gap:12px"></div>';
     var aw = $('#aw', v), stuck = opt.test ? 'I don’t know' : 'I’m stuck: show choices (half credit)';
     function giveUp() { if (over) return; if (opt.test) return finish(0, { text: 'Not knowing is fine: that’s what this test is for.' }); choices(); }
     if (d.kind === 'board') {
@@ -88,6 +88,11 @@ var LN = (function () {
       if (opt.focus) try { inp.focus({ preventScroll: true }); } catch (e) {} // only right after a tap: a phone won't open the keyboard otherwise
     }
     $('#stuck', aw).onclick = giveUp;
+    if (opt.clock) { var t0 = Date.now(), clk = setInterval(function () {
+      var c = $('#clk', v), left = opt.clock - (Date.now() - t0) / 1000; if (!c || over) return clearInterval(clk);
+      c.textContent = Math.max(0, Math.ceil(left)) + ' s'; $('#bar', v).style.width = Math.max(0, left / opt.clock * 100) + '%';
+      if (left <= 0) { $$('button,input', aw).forEach(function (b) { b.disabled = true; }); finish(0, { text: 'Time’s up.' }); }
+    }, 250); }
     function hint(x) { var h = $('#hint', aw); h.hidden = false; h.textContent = x; }
     function check() {
       if (over) return; var said = $('#ans', aw).value.trim(); if (!said) return hint('Type something first. A rough try beats a blank.');
@@ -121,7 +126,7 @@ var LN = (function () {
       if (!x.choice) aw.innerHTML = x.typed ? '<p class="small mute">Your answer: ' + esc(x.said) + '</p>' : '';
       var fb = $('#fb', v); fb.className = 'flow';
       fb.innerHTML = say(credit === 1 ? 'right' : credit ? 'half' : 'wrong', head) + (d.steps ? MK.stepsHTML(d.stepsTitle || (credit ? 'How it works out' : 'Step by step'), d.steps) : '') +
-        (r.next == null ? '' : '<p class="small mute" id="bk2">' + (credit ? 'Next review: ' + MK.whenText(r.next) + '.' : 'It comes back in a few questions, then again tomorrow.') + '</p>') +
+        (r.more ? '<p class="small">' + r.more + '</p>' : '') + (r.next == null ? '' : '<p class="small mute" id="bk2">' + (credit ? 'Next review: ' + MK.whenText(r.next) + '.' : 'It comes back in a few questions, then again tomorrow.') + '</p>') +
         (d.flip && x.typed && r.flip ? '<button class="linkb small mute" id="flip">' + (credit ? 'I actually had it wrong' : 'My answer was right too') + '</button>' : '') + '<button class="btn primary" id="nq" style="width:100%">Next</button>';
       $('#flip', fb).onclick = function () { var z = r.flip(); $('#bk2', fb).textContent = z.credit ? 'Counted as right. Next review: ' + MK.whenText(z.next) + '.' : 'Counted as a miss. It comes back in a few questions, then again tomorrow.'; this.remove(); };
       $('#nq', fb).onclick = next; $('#nq', fb).scrollIntoView({ block: 'nearest' });

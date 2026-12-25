@@ -68,9 +68,9 @@
   }
 
   // ---------- words for moves ----------
-  function said(m) { // a chess move in words: "Knight takes f7, check (Nxf7+)"
-    if (/^O-O/.test(m.san)) return 'Castle (' + m.san + ')';
-    return up(N[m.piece]) + (m.captured ? ' takes ' : ' to ') + m.to + (m.promotion ? ', becomes a ' + N[m.promotion] : '') + (/#/.test(m.san) ? ', checkmate' : /\+/.test(m.san) ? ', check' : '') + ' (' + m.san + ')';
+  function said(m, quiet) { // a chess move in words: "Knight takes f7, check (Nxf7+)"; quiet: as a choice, where "check" would give the answer away
+    if (/^O-O/.test(m.san)) return 'Castle (' + (quiet ? m.san.replace(/[+#]/, '') : m.san) + ')';
+    return up(N[m.piece]) + (m.captured ? ' takes ' : ' to ') + m.to + (m.promotion ? ', becomes a ' + N[m.promotion] : '') + (quiet ? '' : /#/.test(m.san) ? ', checkmate' : /\+/.test(m.san) ? ', check' : '') + ' (' + (quiet ? m.san.replace(/[+#]/, '') : m.san) + ')';
   }
   // why it's mate: who protects the piece giving check, and what stops the king on each square around it
   function mateWhy(fen) {
@@ -147,8 +147,8 @@
     };
     d.opts = function () { // stuck: the right move and up to three that look tempting but lose out
       var fen = g.fen(), rs = ENG.rootScoresTimed(new Chess(fen), 2, 500), ms = g.moves({ verbose: true }), sol = ms.filter(function (m) { return m.san === p.sol[step]; })[0], sc = {}; rs.forEach(function (r) { sc[r.move.san] = r.score; }); d.full = p.sol[step];
-      var bad = ms.filter(function (m) { return m.san !== sol.san && !/#/.test(m.san) && (mate || sc[sol.san] - sc[m.san] >= 150); }).map(function (m) { return [(m.captured ? 2 : 0) + (/\+/.test(m.san) ? 2 : 0) + (m.from === sol.from ? 1 : 0) - (/[nbr]/.test(m.promotion) ? 5 : 0) + Math.random(), m]; }).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 3);
-      return [[said(sol), true]].concat(bad.map(function (x) { return [said(x[1]), false, function () { return whyWrong(p, step, fen, x[1], rs); }]; }));
+      var bad = ms.filter(function (m) { return m.san !== sol.san && !/#/.test(m.san) && (mate || sc[sol.san] - sc[m.san] >= 150); }).map(function (m) { return [(m.captured ? 2 : 0) + (/\+/.test(m.san) ? mate ? 4 : 2 : 0) + (m.from === sol.from ? 1 : 0) - (/[nbr]/.test(m.promotion) ? 5 : 0) + Math.random(), m]; }).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 3);
+      return [[said(sol, true), true]].concat(bad.map(function (x) { return [said(x[1], true), false, function () { return whyWrong(p, step, fen, x[1], rs); }]; }));
     };
     return d;
   }

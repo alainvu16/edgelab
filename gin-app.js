@@ -1,4 +1,4 @@
-// ===================== GIN RUMMY ON THE SCREEN (v92) =====================
+// ===================== GIN RUMMY ON THE SCREEN (v93) =====================
 // Rules and bot are in gin.js, the match around it is in gametable.js. Progress: S.gr
 var GN = (function () {
   var $ = App.$, $$ = App.$$, int = GP.int, nm = function (c) { return CG.nm(c); }, names = function (a) { return CG.names(a); };

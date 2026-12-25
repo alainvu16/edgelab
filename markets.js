@@ -156,10 +156,8 @@ var MK = (function () {
   // choices for someone who's stuck: the answer plus the usual mistakes
   function choicesFor(d) {
     var out = [], seen = {}, add = function (t, ok, why) { if (!seen[t] && out.length < 4) { seen[t] = 1; out.push({ t: t, ok: ok, why: why }); } };
-    if (d.kind === 'num') {
-      add(ML.show(d.a, d.u), true); d.bad.forEach(function (b) { if (isFinite(b[0]) && Math.abs(b[0] - d.a) > (d.exact ? .0051 : Math.max(d.tol, Math.abs(d.a) * .006, .0051))) add(ML.show(b[0], d.u), false, b[1]); });
-      [1.5, .5, 2, 1.25].forEach(function (k) { if (d.share && d.a * k >= 100) return; add(ML.show((d.a || 4) * k, d.u), false, 'That doesn’t come out of the steps below. Work through them one at a time.'); });
-    } else if (d.kind === 'call') d.opts.forEach(function (t) { var g = ML.gradeCall(d, t); add(t, t === d.at, g.why); });
+    if (d.kind === 'num') return MM.choices(d.a, d.bad, function (v) { return ML.show(v, d.u); }, { near: d.near, share: d.share, tol: d.tol, whole: /^(shares|days|decisions)$/.test(d.u) });
+    if (d.kind === 'call') d.opts.forEach(function (t) { var g = ML.gradeCall(d, t); add(t, t === d.at, g.why); });
     else d.row[3].forEach(function (t, k) { add(t, k === 0); });
     return out.sort(function () { return Math.random() - .5; });
   }

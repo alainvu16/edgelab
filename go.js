@@ -1,4 +1,4 @@
-// ===================== GO ON 9 BY 9: RULES AND BOT (v92) =====================
+// ===================== GO ON 9 BY 9: RULES AND BOT (v93) =====================
 // Area scoring, 7.5 points for white, no board position may come back, no suicide. Points are 0 to 80, left to right, top to bottom.
 // G: b the board as 81 digits (0 empty, 1 black, 2 white), cur, me (which colour you are), hist (a number for every earlier position), cap [by black, by white], n moves, last, pass (in a row), ph 'play' or 'done', lv, end.
 // The bot plays thousands of quick random games from here and keeps to the moves that win most (Monte Carlo tree search).

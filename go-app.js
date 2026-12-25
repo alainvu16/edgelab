@@ -1,4 +1,4 @@
-// ===================== GO ON THE SCREEN (v92) =====================
+// ===================== GO ON THE SCREEN (v93) =====================
 // Rules, search and scoring are in go.js, the match around it is in gametable.js. Progress: S.go
 var GB = (function () {
   var $ = App.$, $$ = App.$$, int = GP.int, COL = 'ABCDEFGHJ', NAME = ['', 'Black', 'White'];
