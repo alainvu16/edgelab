@@ -85,7 +85,7 @@ var SD = (function () {
     }
   }
 
-  var L = GP.make({ key: 'su', name: 'Sudoku', icon: 'sudoku', group: 'Quick', ideas: IDEAS, play: play, playText: 'Play sudoku', openText: 'Finish your puzzle', waiting: 'A puzzle is waiting for you', tag: 'Pure logic, no guessing', open: function () { return !!L.st().game; },
+  var L = GP.make({ key: 'su', name: 'Sudoku', icon: 'sudoku', group: 'More', ideas: IDEAS, play: play, playText: 'Play sudoku', openText: 'Finish your puzzle', waiting: 'A puzzle is waiting for you', tag: 'Pure logic, no guessing', open: function () { return !!L.st().game; },
     intro: 'Every puzzle can be solved by proof alone. When you’re stuck, the hint names the next technique to look for before it shows you anything.',
     rules: ['Fill the grid so every row, column and box has the numbers 1 to 9 once each.', 'Tap a cell, then a number. Turn Notes on to pencil in what’s possible.', 'Hint names a technique and where to look. Tap again to see the proof.', 'Harder puzzles need more techniques. Solve them without help and the next one is harder.'], foot: 'Every puzzle has one solution, and none needs a guess.',
     fix: function (b) { b.lv = typeof b.lv === 'number' && b.lv >= 1 && b.lv <= 8 ? b.lv : 1; b.games = int(b.games, 0, 1e6) ? b.games : 0; b.wins = int(b.wins, 0, b.games) ? b.wins : 0; var o = GP.isObj(b.best) ? b.best : {}; b.best = {}; for (var i = 1; i < 9; i++) if (int(o[i], 1, 1e7)) b.best[i] = o[i]; var ok = false; try { ok = b.game && gameOK(b.game); } catch (e) {} if (!ok) b.game = null; },

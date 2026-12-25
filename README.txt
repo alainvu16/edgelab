@@ -6,10 +6,17 @@ index.html     page, look (all shared styles), icons, start-up
 core.js        saves, backups, navigation, the bottom bar and slide/swipe, sheets, Home (Today), running the plan and quick play, settings
 pace.js        your speed and accuracy, today's plan, how many new ideas a day, the Progress screen
 house.js       The House: play-money bets against your own average, last call
-gamelearn.js   Shared by the games: practice rounds, spaced reviews, the front page of each game
+gamelearn.js   Shared by the games: opening straight into play, weak moves that come back after 1, 3 and 7 days, practice, the info page
 blackjack.js   Games page: blackjack against a dealer, with a coach that prices each mistake. Off the daily plan
 catan.js       Catan: rules, board, bots and what a position is worth (K holds the bots' settings; tests/catan-lab.js measures a change)
 catan-app.js   Catan on the screen: the game, the coach, 10 practice ideas. Off the daily plan
+gametable.js   One table for the other games against bots: the saved match, bot turns, coach note, take back, end screen
+cardsim.js     Looking ahead in card games: deal the unseen cards many times, play them out, average. Bots and coach use the same
+tricks.js, daihin.js, tienlen.js, cards-app.js   spades and hearts, Daihinmin (house rules on or off), Tien Len, and their table
+bridge.js, bridge-app.js   Bridge: bidding rules (one list for bots, coach and explanations), play, duplicate scoring
+gin.js, gin-app.js   Gin rummy.  liar.js, liar-app.js: liar's dice.  go.js, go-app.js: Go on 9 by 9
+bgammon.js, bgnet.js, bgammon-app.js   Backgammon. bgnet.js is a small network that taught itself over 400,000 games: don't edit it by hand
+sudoku.js, sudokubank.js, sudoku-app.js, solit.js, solit-app.js   Sudoku and solitaire
 markets.js     question bank, question screen, memory screen
 mktideas.js    ideas, the basics they need, wording, answer key, quote matches
 mktlearn.js    number drills, situations, offline grader, the review schedule every subject uses (1, 3, 7, 16, 35 days)
@@ -30,5 +37,5 @@ sw.js          the offline copy
 RULES FOR CHANGES
 - Never reorder or delete bank questions: saved progress uses their positions. Add new ones at the end.
 - When an app file changes, raise ?v= in index.html and V in sw.js to the same number.
-- Run the checks first: node tests/run.js (needs Node and Playwright; add app, games, catan or learn for one part). They use made-up saves in tests/saves.js.
+- Run the checks first: node tests/run.js (needs Node and Playwright; add app, games, catan, learn, cards or table for one part). They use made-up saves in tests/saves.js.
 - This repo is public: no tokens, no real progress.

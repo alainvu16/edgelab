@@ -93,7 +93,7 @@ var GP = (function () {
     }
     function sub() { var n = waiting().length; return o.open && o.open() ? o.waiting : n ? n + (n === 1 ? ' move' : ' moves') + ' to play again' : o.tag; }
     function state() { return o.open && o.open() ? 'open' : waiting().length ? 'again' : ''; }
-    App.game({ k: o.icon, group: o.group, name: o.name, text: sub, state: state, go: enter });
+    App.game({ k: o.icon, group: o.group, name: o.name, state: state, go: enter });
     return { st: st, rate: rate, aim: aim, grade: grade, due: due, queue: queue, practice: practice, keep: keep, waiting: waiting, met: met, replay: replay, enter: enter, screen: screen, sub: sub, rule: rule, life: life, verdict: explain, ORDER: ORDER };
   }
   function sheet(title, html) { var s = App.modal('<div class="grab"></div><h2>' + title + '</h2>' + html + '<button class="btn primary big" id="gpok">Got it</button>', true); $('#gpok', s).onclick = App.closeModal; return s; }

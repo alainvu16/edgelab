@@ -40,7 +40,7 @@ var SG = (function () {
   function slim(G) { return { T: GT.copy(G.T), D: G.D.slice(), S: G.S.slice(), W: G.W.slice(), F: G.F.slice(), idle: G.idle }; }
 
   var T = GT.game({
-    key: 'so', name: 'Solitaire', icon: 'solit', group: 'Quick', tag: 'Every deal can be won', playText: 'Play solitaire', again: 'New deal', ideas: IDEAS, solo: true, lvText: 'Deals at level',
+    key: 'so', name: 'Solitaire', icon: 'solit', group: 'More', tag: 'Every deal can be won', playText: 'Play solitaire', again: 'New deal', ideas: IDEAS, solo: true, lvText: 'Deals at level',
     intro: 'Klondike, the one you know. Every deal here can be won, and the coach tells you when a move costs you chances and why.',
     rules: ['Move all 52 cards to the four piles at the top, each suit from ace to king.', 'On the table, build down in alternating colors: a red 7 on a black 8.', 'You can move a whole run at once. Only a king can go to an empty column.', 'Tap a card to move it. If it has more than one place to go, tap the one you want.', 'Tap the stock for new cards: one at a time, then three at a time from level 5.'],
     foot: 'The coach can’t see the hidden cards. It shuffles them many ways and plays each one out.',
@@ -54,7 +54,7 @@ var SG = (function () {
         w.innerHTML = html(G, { mark: m }); d.innerHTML = o.quiz ? '<p class="mute ldn">Tap the card you’d move, or the stock.</p>' : (tip ? '<p class="mute ldn">' + GP.cap(tell(G, tip)) + '. ' + because(G, tip) + '</p>' : '') + (ready(G) ? '<button class="btn primary big" id="soa">Finish it</button>' : '<div class="sda" style="grid-template-columns:repeat(3,1fr)"><button class="btn" id="sou"' + (G.hist.length ? '' : ' disabled') + '>Undo</button><button class="btn" id="soh">Hint</button><button class="btn" id="soq">Give up</button></div>');
         function tap(src) { tip = null; var hit = opt.filter(function (a) { return typeof src !== 'string' && a.t === src[0]; })[0]; if (hit) return go(hit); var n = options(G, src); if (n.length === 1) return go(n[0]); if (n.length) sel = sel !== null && String(sel) === String(src) ? null : src; else { sel = null; if (src !== 'w' && src[1] >= G.D[src[0]]) App.toast('That card has nowhere to go'); } draw(); }
         $$('[data-t]', w).forEach(function (e) { e.onclick = function () { tap([+e.dataset.t, e.dataset.i === undefined ? 0 : +e.dataset.i]); }; }); $$('[data-w]', w).forEach(function (e) { e.onclick = function () { tap('w'); }; }); $$('[data-f]', w).forEach(function (e) { e.onclick = function () { var a = opt.filter(function (a) { return a.t === 'F'; })[0]; if (a) go(a); }; });
-        $('[data-s]', w).onclick = function () { if (SO.acts(G).some(function (a) { return a.d; })) go({ d: 1 }); }; if (o.quiz) return; if ($('#soa', d)) { $('#soa', d).onclick = function () { go({ auto: 1 }); }; return; }
+        $('[data-s]', w).onclick = function () { if (SO.acts(G).some(function (a) { return a.d; })) go({ d: 1 }); }; if (o.quiz) return; if ($$('#soa', d).length) { $('#soa', d).onclick = function () { go({ auto: 1 }); }; return; }
         $('#sou', d).onclick = function () { go({ undo: 1 }); }; $('#soh', d).onclick = function () { var r = SO.think(G, 90, 350); if (!r.length) return App.toast('No moves left. Undo, or give up'); tip = r[0].a; sel = null; T.L.grade(sort(G, tip), .5); draw(); }; $('#soq', d).onclick = function () { if (this.dataset.sure) return go({ quit: 1 }); this.dataset.sure = 1; this.textContent = 'Sure?'; };
       })();
     },

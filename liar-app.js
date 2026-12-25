@@ -21,7 +21,7 @@ var LG = (function () {
   }
 
   var T = GT.game({
-    key: 'ld', name: 'Liar’s dice', icon: 'dice', group: 'Quick', tag: 'Bluff, and catch the bluff', playText: 'Play liar’s dice', again: 'New match', more: 'Next round', pace: 900,
+    key: 'ld', name: 'Liar’s dice', icon: 'dice', group: 'More', tag: 'Bluff, and catch the bluff', playText: 'Play liar’s dice', again: 'New match', more: 'Next round', pace: 900,
     intro: 'Everyone hides five dice and bids on how many there are in total. Raise the bid or call the bluff. It’s quick, and it trains your feel for odds.',
     rules: ['Four players, five dice each. You see only yours.', 'A bid names how many dice show one number, counting everybody’s: “five fours”.', 'Ones are wild. They count as any number, and nobody can bid on ones.', 'On your turn, raise the bid or call it. A raise needs more dice, or the same count of a higher number.', 'After a call, everyone shows. If there are at least as many as the bid, the caller loses a die. If not, the bidder does.', 'Whoever lost the die starts the next round. The last player with dice wins.'],
     foot: 'The coach sees only your dice and the bids. It rolls the hidden dice many times over and plays each round out.',
