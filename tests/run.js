@@ -270,6 +270,16 @@ var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].rep
   }
   ok('every Catan answer gets a reason (30 answers through the screen)', !say.length, say.slice(0, 3)); ok('the reason and Next fit the screen (' + tall + ' of 30 need a scroll)', tall <= 3, tall);
 
+  // an iPhone can carry the last answer into the next box. Played back here the way it happens: the text is put in without a key press
+  var box = await p.evaluate(async function () {
+    var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); }, out = [], put = function (b, t) { b.value = t; b.dispatchEvent(new InputEvent('input', { bubbles: true, data: t, inputType: 'insertText' })); }, key = function (b, k) { b.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); };
+    App.S.ct = { sp: {} }; Object.keys(CA.IDEAS).forEach(function (k) { App.S.ct.sp[k] = { s: 1, due: k === 'dots' || k === 'dev' ? 1 : 99999, last: 1, miss: 0 }; }); App.tab('games'); CA.screen(); document.querySelector('#gpprac').click();
+    var next = async function () { var a = document.querySelector('#ctn'); a.focus(); key(a, '9'); put(a, '99'); document.querySelector('#cto').click(); out.push(document.activeElement === document.body); document.querySelector('#gpnext').click(); var b = document.querySelector('#ctn'); out.push(b !== a && b.value === ''); return b; };
+    var b = await next(); b.value = '99'; b.focus(); await wait(120); out.push(b.value === ''); b.value = '99'; key(b, '6'); out.push(b.value === ''); put(b, '6'); await wait(320); out.push(b.value === '6'); // put there silently, then again just before the first key; what you type stays
+    b = await next(); b.focus(); put(b, '99'); out.push(b.value === ''); key(b, '9'); put(b, '99'); await wait(320); out.push(b.value === '99'); // put there with an event; typing the same answer yourself is fine
+    return out; });
+  ok('the last answer never stays in the next answer box', box.length === 9 && box.every(Boolean), box);
+
   // damaged Catan progress, field by field
   var dam = await p.evaluate(function () { var out = [], g = Object.assign(CT.create([2, 2, 2, 2], 0), { miss: [], dec: [0, 0] }), cut = function (f) { var x = JSON.parse(JSON.stringify(g)); f(x); return x; };
     [null, 5, 'x', [], { lv: 'high', games: -1, wins: 9, sp: 3, win: 'no', game: 'gone' }, { game: { hx: [] } }, { game: cut(function (x) { x.p.pop(); }) }, { game: cut(function (x) { x.bank[0] = 3; }) }, { game: cut(function (x) { delete x.eo; }) }, { game: cut(function (x) { x.cur = 7; }) }].forEach(function (s, i) { App.S.ct = s; try { App.tab('games'); CA.screen(); var b = CA.st(); if (b.game || !(b.lv >= 1 && b.lv <= 8) || b.wins > b.games) out.push(i); } catch (e) { out.push(i + ' ' + e.message); } });

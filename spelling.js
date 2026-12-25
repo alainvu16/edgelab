@@ -399,7 +399,7 @@ var SP = (function () {
     }
     function typing(v, x) {
       var box = $('#spa', v), last = '', starts = 'starts with <b>' + esc(x.w.slice(0, 2)) + '</b>.';
-      box.innerHTML = '<input id="spin" class="spin" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Type the word" placeholder="Type the word"><p class="small" id="sphint"' + (canHear ? ' hidden' : '') + '>' + (canHear ? '' : 'This device has no voice, so here’s a start: it ' + starts) + '</p><button class="btn primary big" id="spchk">Check</button><button class="btn ghost" id="spstuck">I’m stuck: show choices (half credit)</button>';
+      box.innerHTML = '<input id="spin" data-ans class="spin" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Type the word" placeholder="Type the word"><p class="small" id="sphint"' + (canHear ? ' hidden' : '') + '>' + (canHear ? '' : 'This device has no voice, so here’s a start: it ' + starts) + '</p><button class="btn primary big" id="spchk">Check</button><button class="btn ghost" id="spstuck">I’m stuck: show choices (half credit)</button>';
       var inp = $('#spin', box), say = function (h) { var p = $('#sphint', box); p.hidden = false; p.innerHTML = h; };
       // letters go in one at a time: swiping, pasting or tapping a keyboard suggestion would let the phone do the spelling
       inp.addEventListener('input', function (e) { var c = inp.value; if (c.length > last.length + 1 || e.inputType === 'insertReplacementText') { inp.value = last; say('Type it one letter at a time, so the keyboard doesn’t spell it for you.'); } else last = c; });
