@@ -23,6 +23,7 @@ edge.js        sharpness per subject, monthly test.  roadmap.js: path to an edge
 spelling.js    Words tab: hear a word, type it, see the letters you missed. The word list, its traps and its review days (App.S.spell)
 glossary.js, glossmore.js, respell.js, wisdom.js, sages.js   words and sourced quotes
 math.js, think.js, street.js, streetdata.js, popmix.js        quick games and pop-ups
+  MM.choices (math.js) builds every set of number choices so none stands out; distract.js holds the rewritten wrong answers for the word questions. tests/run.js learn fails if choices give themselves away
 future.css     the optional Mission console look
 sw.js          the offline copy
 

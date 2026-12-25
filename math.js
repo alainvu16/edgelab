@@ -12,7 +12,7 @@ var MM = (function () {
   function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
   function r1(x) { return (x < 0 ? -1 : 1) * Math.round(Math.abs(x) * 10) / 10; }   // halves round away from zero, so -6.25 and 6.25 match
   function r4(x) { return Math.round(x * 10000) / 10000; }
-  function pc(x) { x = r1(x); return (x > 0 ? '+' : '') + x + '%'; }
+  function pc(x) { x = Math.abs(x) < 1 ? Math.round(x * 100) / 100 : r1(x); return (x > 0 ? '+' : '') + x + '%'; }
   function num(x) { return Math.round(x * 100) / 100 + ''; }
   function money(x) { var v = Math.round(x * 100) / 100; return '$' + v.toLocaleString('en-US', v % 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {}); }
   // Four number choices that give nothing away: the answer is as often the lowest or highest as in the middle, everything is rounded alike, and nothing
@@ -204,7 +204,7 @@ var MM = (function () {
       var plan = [], k; for (k = 0; k < ROUND; k++) plan.push(k > 0 && Math.random() < TIMED_SHARE && !(plan[k - 1] && plan[k - 2]));
       if (plan.filter(Boolean).length < 2) { plan[3] = true; plan[7] = true; }
       if (opt.allTimed) plan = plan.map(function (x, i) { return i > 0; });  // edge check: every question after the first is on the clock
-      v.innerHTML = '<div class="row"><span class="pill acc">Level ' + m.lv + ' of ' + MAXLV + '</span>' + (m.best ? '<span class="pill">Best ' + m.best + ' / ' + ROUND + '</span>' : '') + '</div><p class="mute small">Ten quick ones: stock math you’ll use on every trade, mixed with everyday sharpeners. Some are timed (' + TARGET[m.lv] + ' s on the clock); the rest have no clock, so take your time. Type the answer; if you’re stuck, choices count half. Level up by getting 9 of 10 right and beating most clocks.</p><div id="q"></div>';
+      v.innerHTML = '<div class="row"><span class="pill acc">Level ' + m.lv + ' of ' + MAXLV + '</span>' + (m.best ? '<span class="pill">Best ' + m.best + ' / ' + ROUND + '</span>' : '') + '</div><p class="mute small">Type the answer; choices count half. Get 9 of 10 and beat most clocks to level up.</p><div id="q"></div>';
       function ask() {
         if (n >= ROUND) return finish();
         var q = makeQ(m.lv, last), timed = plan[n], t0 = Date.now(); last = q.k; if (timed) timedN++;
