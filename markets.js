@@ -225,7 +225,7 @@ var MK = (function () {
       function typeBox() {
         var minus = d.kind === 'num' && /minus/i.test(d.q);
         aw.innerHTML = '<div class="row" style="gap:8px">' + (minus ? '<button class="btn" id="pm" aria-label="Switch between plus and minus" style="flex:none;min-width:48px">+/−</button>' : '') +
-          '<input id="ans" class="grow" type="text" ' + (d.kind === 'num' ? 'inputmode="decimal" ' : '') + 'autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Your answer" placeholder="' + (d.kind === 'num' ? 'Your number' : d.kind === 'call' ? 'Make your call' : 'Your answer, in a few words') + '" style="min-width:0;width:100%;box-sizing:border-box;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:17px;font-family:inherit"></div>' +
+          '<input id="ans" data-ans class="grow" type="text" ' + (d.kind === 'num' ? 'inputmode="decimal" ' : '') + 'autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Your answer" placeholder="' + (d.kind === 'num' ? 'Your number' : d.kind === 'call' ? 'Make your call' : 'Your answer, in a few words') + '" style="min-width:0;width:100%;box-sizing:border-box;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:17px;font-family:inherit"></div>' +
           '<p class="small" id="hint" hidden></p><button class="btn primary" id="chk" style="width:100%">Check</button>' +
           (rapid ? '<button class="btn ghost" id="stuck">Skip</button>' : '<button class="btn ghost" id="stuck">I’m stuck: show choices (half credit)</button>');
         var inp = $('#ans', aw);
