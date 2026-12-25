@@ -80,7 +80,7 @@ var GP = (function () {
   function near(a, wrong, tol, unit) {
     var dec = Math.round(a) !== a, gap = Math.max(tol + (dec ? .1 : 1), dec ? .2 : 1, Math.abs(a) * .11), top = unit === '%' ? 100 : 1e9, k = Math.floor(Math.random() * 4), o = [a], side = [0, 0], want = [k, 3 - k];
     function tidy(x) { return dec ? Math.round(x * 10) / 10 : Math.round(x); }
-    function add(x) { var h = x > a ? 1 : 0; if (x < 0 || x > top || side[h] >= want[h] || !o.every(function (y) { return Math.abs(x - y) > (y === a ? tol : tol / 2) + 1e-6; })) return; o.push(x); side[h]++; }
+    function add(x) { var h = x > a ? 1 : 0; if (o.length > 3 || x < 0 || x > top || side[h] >= want[h] || !o.every(function (y) { return Math.abs(x - y) > (y === a ? tol : tol / 2) + 1e-6; })) return; o.push(x); side[h]++; }
     wrong.forEach(function (w) { var x = tidy(w[0]); if (x > a / 2.3 && x < a * 2.3 + 2) add(x); }); // a slip that is miles off would give itself away
     for (var turn = 0; turn < 2 && o.length < 4; turn++) { for (var i = 1; i < 14 && o.length < 4; i++) { add(tidy(a - gap * (i + Math.random() * .6))); add(tidy(a + gap * (i + Math.random() * .6))); } want = [3, 3]; } // no room below: go above
     return o;

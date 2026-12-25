@@ -95,15 +95,20 @@ var PC = (function () {
       if (m.due) return item(k, 'review', 'Review ' + m.due + ' idea' + (m.due === 1 ? '' : 's') + ' in Markets', 'You’re about to forget ' + (m.due === 1 ? 'it' : 'them') + '. Answering now makes the memory last longer.' + (fresh && r !== null && r >= .7 ? ' New idea after that: ' + fresh + '.' : ''), mins);
       return item(k, 'new', fresh ? 'New idea: ' + fresh : 'Practice Markets', fresh ? 'Nothing is due for review' + (pct ? ' and you’re at ' + pct : '') + ', so today is for new ideas.' : 'You’ve started every idea that’s open to you. This keeps them sharp.', mins);
     }
+    // reviews first; then a weak spot when you're struggling; then new ideas and the next step on the path, on alternate days
+    var ln = LN.open(k) ? LN.memory(k) : null, idea = ln ? LN.fresh(k) : null;
+    if (ln && ln.due) return item(k, 'review', 'Review ' + ln.due + ' idea' + (ln.due === 1 ? '' : 's') + ' in ' + NAME[k], 'You’re about to forget ' + (ln.due === 1 ? 'it' : 'them') + '. Answering now makes the memory last longer.', mins);
     var fix = w && (r !== null && r < .75 || !sp || (r === null || r < .9) && w.r.sev >= .5);
     if (fix) return item(k, 'weak', NAME[k] + ': ' + w.r.action, plain(w.r.text), mins);
+    if (idea && (!ln.seen || !sp || ML.dayNo() % 2)) return item(k, 'new', 'New in ' + NAME[k] + ': ' + idea.name, 'You get the idea first, then find it yourself.', mins);
     if (!sp) return null;
     return stepItem(k, sp, r !== null && r >= .9 ? 'You got ' + Math.round(r * 100) + '% right lately, so you’re ready for something harder.' : 'The next step on your ' + NAME[k] + ' path' + (sp.stage ? ': ' + sp.stage.toLowerCase() : '') + '.', mins);
   }
   // step: the exact name on the path, so the item is found again later
   function stepItem(k, sp, why, mins) { var i = item(k, 'step', k === 'mkt' ? sp.label : NAME[k] + ': ' + sp.label.replace(/^Course: /, ''), why, mins); i.step = sp.label; return i; }
-  function wordsDue() { var a = 0, b = 0; try { a = WZ.dueCount(); } catch (e) {} try { b = GL.dueCount(); } catch (e) {} return [a, b]; }
-  function warm(k, mins) { // the short closer: words due, else the one you've left longest
+  function wordsDue() { var a = 0, b = 0; try { a = LN.due('words'); } catch (e) {} try { b = GL.dueCount(); } catch (e) {} return [a, b]; }
+  function warm(k, mins, ctx) { // the short closer: words due, else the one you've left longest
+    if (ctx && !ctx.level && LN.has(k) && !App.baselines(k).length) { ctx.level = 1; var lv = item(k, 'level', 'Find your level in ' + NAME[k], 'A short test, once. It sets where you start and lets you see later how far you’ve come.', mins); lv.mins = LN.SETS[k].test.mins; return lv; }
     if (k === 'words') { var d = wordsDue(), n = d[0] || d[1]; return item(k, 'round', n ? 'Review ' + n + ' word' + (n === 1 ? '' : 's') : 'Learn new words', n ? 'They’re due before they fade.' : 'Ten quick ones from your word list.', mins, 10); }
     if (k === 'spell') { var sd = SP.due(); return item(k, 'round', sd ? 'Spell ' + sd + ' word' + (sd === 1 ? '' : 's') + ' again' : 'Spelling round', sd ? 'You missed ' + (sd === 1 ? 'it' : 'some of these') + ' before, or haven’t seen ' + (sd === 1 ? 'it' : 'them') + ' in a while.' : 'Hear a word, type it, see the letters you missed.', mins, 10); }
     return item(k, 'round', k === 'street' ? 'Street Smarts round' : k === 'math' ? 'Quick Math round' : 'Quotes round', k === 'street' ? 'Real situations: you make the call.' : k === 'math' ? 'Ten fast ones to finish on.' : 'Who said it, and when it applies.', mins, 10);
@@ -117,7 +122,7 @@ var PC = (function () {
     if (lab && (App.S.mkt || {}).answered >= 30) games.push({ score: 1.1 + Math.min(1, (Date.now() - st().lab) / 864e5 / 4) - .5, make: function () { var i = stepItem('mkt', lab, lab.why || 'The next hands-on step on your Markets path.', mins); i.lab = 1; return i; } });
     games.sort(function (a, b) { return b.score - a.score; });
     var sharp = ['words', 'spell', 'math', 'street'].concat((function () { try { return WZ.sageCount() >= 4 ? ['quotes'] : []; } catch (e) { return []; } })())
-      .map(function (k) { return { score: lastOn(k) + (k === 'words' && due[0] + due[1] >= 3 ? 100 : k === 'spell' && SP.due() >= 3 ? 90 : 0), make: function () { return warm(k, Math.min(3, mins)); } }; }).sort(function (a, b) { return b.score - a.score; });
+      .map(function (k) { return { score: lastOn(k) + (k === 'words' && due[0] + due[1] >= 3 ? 100 : k === 'spell' && SP.due() >= 3 ? 90 : 0), make: function () { return warm(k, Math.min(3, mins), ctx); } }; }).sort(function (a, b) { return b.score - a.score; });
     return { main: { make: function () { return subject('mkt', mins * 1.4, ctx); } }, games: games, sharp: sharp };
   }
   function build() {
@@ -129,7 +134,7 @@ var PC = (function () {
   function items() { return plan().items.filter(function (i) { return !i.skip && !i.extra; }); }
   function isDone(i) {
     if (i.done) return true;
-    var d = i.kind === 'level' ? !!(App.S[i.k] || {}).placed
+    var d = i.kind === 'level' ? !!(App.S[i.k] || {}).placed || App.baselines(i.k).length > 0
       : i.kind === 'step' ? i.s >= i.mins * 60 || i.n >= i.target || !steps(i.k).some(function (s) { return i.step === s.label; })
       : i.n >= i.target;
     if (d) i.done = 1; return d;
@@ -167,8 +172,8 @@ var PC = (function () {
   function go(i) {
     var k = i.k;
     if (i.kind === 'level') return App.baseline(k);
-    if (i.kind === 'review' || i.kind === 'new') return MK.learn();
-    if (i.kind === 'round') { if (k === 'spell') return SP.round(); if (k === 'words') { var d = wordsDue(); if (d[0]) return WZ.vocab(); var ar = ['Trading', 'Everyday', 'Poker', 'Chess', 'Xiangqi'].filter(function (a) { return GL.left(a) > 0; }); return ar.length ? GL.drill(ar[ML.dayNo() % Math.min(2, ar.length)]) : WZ.vocab(); /* trading and everyday words on alternate days */ } return k === 'math' ? MM.drill() : k === 'street' ? ST.quiz() : WZ.sageQuiz(); }
+    if (i.kind === 'review' || i.kind === 'new') return k === 'mkt' ? MK.learn() : LN.learn(k);
+    if (i.kind === 'round') { if (k === 'spell') return SP.round(); if (k === 'words') { var d = wordsDue(); if (d[0] || ML.dayNo() % 2) return LN.learn('words'); var ar = ['Trading', 'Everyday', 'Poker', 'Chess', 'Xiangqi'].filter(function (a) { return GL.left(a) > 0; }); return ar.length ? GL.drill(ar[ML.dayNo() % Math.min(2, ar.length)]) : LN.learn('words'); /* trading and everyday words on alternate days */ } return k === 'math' ? (ML.dayNo() % 3 ? LN.learn('math') : MM.drill()) /* every third day against the clock */ : k === 'street' ? ST.quiz() : WZ.sageQuiz(); }
     if (i.kind === 'weak') { var w = weak(k); if (w) return w.r.go(); }
     var all = steps(k), s = all.filter(function (x) { return i.step === x.label; })[0] || all[0];
     if (s) s.go(); else App.playNow(k);
@@ -219,8 +224,8 @@ var PC = (function () {
       v.innerHTML =
         '<div><h3 class="gh">Speed and accuracy</h3>' + (seen.length ? '<div class="group">' + seen.map(function (k) { var r = right(k), y = verdict(k), x = p.k[k]; return '<div class="cell">' + App.tile(k) + '<span class="grow"><span class="t">' + NAME[k] + '</span><span class="s">' + (x.t.length >= MIN_T ? 'About ' + Math.round(secs(k)) + ' sec an answer' : 'Timing your answers') + '</span></span><span class="end">' + (r === null ? '' : Math.round(r * 100) + '%') + '<span class="s ' + y[1] + '">' + y[0] + '</span></span></div>'; }).join('') + '</div><p class="foot">From your last 20 answers in each. Below 75% right, the plan goes to weak spots. At 90% or more, it moves you to something harder.</p>' : '<div class="group"><p class="cell mute">Answer a few questions and your speed in each subject shows up here.</p></div>') + '</div>' +
         '<div><h3 class="gh">New Markets ideas</h3><div class="group"><div class="cell"><span class="grow">Up to a day, for now</span><span class="end">' + newPerDay() + '</span></div><div class="cell"><span class="grow">Started in the last 7 days</span><span class="end">' + wk + '</span></div>' + (wk && left ? '<div class="cell"><span class="grow">All ' + ML.ORDER.length + ' started by</span><span class="end">' + App.addDays(new Date(), Math.ceil(left / wk * 7)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + '</span></div>' : '') + '</div><p class="foot">' + (!p.k.mkt || p.k.mkt.n < 30 ? 'It starts at 10 and adjusts after 30 timed Markets answers.' : mr >= .9 ? 'Raised because you’re getting ' + Math.round(mr * 100) + '% right.' : mr < .75 ? 'Cut in half because you’re getting ' + Math.round(mr * 100) + '% right. It goes back up when that settles.' : 'Set by your speed, so reviews don’t pile up.') + '</p></div>' +
-        App.statsHTML();
-      App.wireStats(v);
+        LN.startsHTML() + App.statsHTML();
+      LN.wireStarts(v); App.wireStats(v);
     });
   }
   return { NAME: NAME, note: note, regrade: regrade, cur: function () { return cur; }, mark: mark, tick: tick, secs: secs, right: right, minutes: minutes, newPerDay: newPerDay, plan: plan, items: items, isDone: isDone, next: next, swap: swap, start: start, stop: stop, go: go, curDone: curDone, roundOver: roundOver, summary: summary, jump: jump, recap: recap, goalScreen: goalScreen, limitScreen: limitScreen, used: used, warnAt: warnAt, over: over, snooze: snooze, screen: screen, st: st };

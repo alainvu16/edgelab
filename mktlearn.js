@@ -18,7 +18,7 @@ var ML = (function () {
   // C(situation, typed key points, answer in words, steps, mistakes[[key points, what went wrong]], choices)
   function C(q, key, a, steps, bad, opts) { return { kind: 'call', q: q, key: key, at: a, steps: steps, bad: bad, opts: opts }; }
   // number questions Quick Math already has (its wrong choices carry the reason): reuse them as typed questions
-  function fromMM(kind, unit) { return function (lv) { var q = MM.STOCK[kind](lv), ok, bad = []; q.o.forEach(function (o) { var v = parseNum(o.t); if (o.ok) ok = v; else if (o.why) bad.push([v, o.why]); }); return N(q.q, ok, unit, q.steps.map(function (s) { return s.replace(/^\d\) /, ''); }), bad); }; }
+  function fromMM(kind, unit) { return function (lv) { var q = (MM.STOCK[kind] || MM.GEN[kind])(lv), ok, bad = []; q.o.forEach(function (o) { var v = parseNum(o.t); if (o.ok) ok = v; else if (o.why) bad.push([v, o.why]); }); return N(q.q, ok, unit, q.steps.map(function (s) { return s.replace(/^\d\) /, ''); }), bad); }; }
   var D = {
     // ---- situations: read it, make the call. The numbers and the right call change each time.
     c_loser: function () { var e = pick([50, 80, 120]), s = e * .9, p = s - pick([.4, 1, 1.5]); return C('You bought at ' + money(e) + ' with a stop at ' + money(s) + '. It closes at ' + money(p) + '. A friend says buy more, so your average price drops. What do you do?', 'sell|exit|out|cut|close it|stop|take the loss|dump|leave', 'Sell: the stop was hit', ['Your plan said out at ' + money(s) + '. Price is ' + money(p) + ', so the plan has already decided.', 'Buying more makes the average look nicer, but it puts more money on a trade that is not working.', 'Take the small loss you planned for.'], [['buy|add|average|double|more', 'That’s averaging down. It doubles your bet on a trade that already failed its plan.'], ['hold|wait|keep|nothing|stay|see', 'Waiting turns a planned loss into an unplanned one. The stop was set when your head was clear.']], ['Sell: the stop was hit', 'Buy more to lower the average', 'Hold and wait for a bounce']); },
@@ -113,9 +113,10 @@ var ML = (function () {
   function near(x, y, tol) { return Math.abs(x - y) <= Math.max(tol || 0, Math.abs(y) * .006, .0051); }
   function gradeNum(d, text) {
     var v = parseNum(text); if (v == null) return { bad: true };
-    if (near(v, d.a, d.tol)) return { ok: true };
+    var hit = function (x) { return d.exact ? Math.abs(x - d.a) <= .0051 : near(x, d.a, d.tol); }; // exact: plain arithmetic, where 3,010 isn't 3,000
+    if (hit(v)) return { ok: true };
     if (d.u === '%' && /\//.test(text) && near(v * 100, d.a, d.tol)) return { ok: true };
-    for (var i = 0; i < d.bad.length; i++) if (isFinite(d.bad[i][0]) && !near(d.bad[i][0], d.a, d.tol) && near(v, d.bad[i][0], 0)) return { ok: false, why: d.bad[i][1] };
+    for (var i = 0; i < d.bad.length; i++) if (isFinite(d.bad[i][0]) && !hit(d.bad[i][0]) && (d.exact ? Math.abs(v - d.bad[i][0]) <= .0051 : near(v, d.bad[i][0], 0))) return { ok: false, why: d.bad[i][1] };
     var why;
     if (d.a && near(v, -d.a, d.tol)) why = 'Right size, wrong sign: check which way it moves.';
     else if (d.a && [10, 100, 1000].some(function (k) { return near(v, d.a * k) || near(v, d.a / k); })) why = 'The digits are right but the decimal point slipped: you’re ' + show(Math.max(Math.abs(v / d.a), Math.abs(d.a / v))) + ' times too ' + (Math.abs(v) > Math.abs(d.a) ? 'big' : 'small') + '.';
@@ -197,6 +198,11 @@ var ML = (function () {
   // ---------- 3) schedule ----------
   function dayNo(d) { d = d || new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); } // your local calendar day, so a review never lands early or late at night
   function num(x, d, lo, hi) { return typeof x === 'number' && isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d; }
+  function recentRate(m) { var w = m.win.slice(-10); return w.length < 5 ? .82 : w.reduce(function (a, b) { return a + b; }, 0) / w.length; }
+  function rnd() { return Math.random(); }
+  // One schedule for every subject. Markets uses it below; learn.js makes one each for chess, poker, xiangqi, words and math.
+  // question(m, Q, id, same) names the question to ask for an idea, newPerDay() caps new ideas, migrate(m, today) turns old progress into a starting schedule.
+  function deck(IDEAS, ORDER, question, newPerDay, migrate) {
   // Adds the new fields to a save, repairs damaged ones, and turns old progress into a starting schedule (once).
   function init(m) {
     var today = dayNo();
@@ -213,29 +219,6 @@ var ML = (function () {
     });
     if (!m.ideasFrom) { migrate(m, today); m.ideasFrom = today; }
     return m;
-  }
-  // Old saves counted answers, not days. Give credit for what was right, but cautiously, and spread the first reviews out (8 a day).
-  function migrate(m, today) {
-    var t = Date.parse(m.day), last = isFinite(t) ? Math.min(today, dayNo(new Date(t))) : null, list = [];
-    ORDER.forEach(function (id) {
-      if (m.ideas[id]) return;
-      var rs = IDEAS[id].qs.map(function (i) { return m.q[i]; }).filter(isObj); if (!rs.length) return;
-      var missed = rs.some(function (r) { return !r.box; }), avg = rs.reduce(function (a, r) { return a + num(r.box, 0, 0, 4); }, 0) / rs.length;
-      list.push({ id: id, s: missed ? 0 : Math.max(0, Math.min(3, Math.round(avg) - 1)), n: rs.length });
-    });
-    list.sort(function (a, b) { return a.s - b.s; }).forEach(function (x, k) { m.ideas[x.id] = { s: x.s, due: today + Math.min(35, Math.floor(k / 8)), last: last, first: last == null ? today : last, n: x.n, bad: 0, old: 1 }; });
-  }
-  function recentRate(m) { var w = m.win.slice(-10); return w.length < 5 ? .82 : w.reduce(function (a, b) { return a + b; }, 0) / w.length; }
-  function rnd() { return Math.random(); }
-  // the question to ask for an idea: not the last one asked, unseen first, close to your level; after a missed number drill, the same drill again (new numbers)
-  function question(m, Q, id, same) {
-    var d = IDEAS[id], r = m.ideas[id] || {}, qs = d.qs.slice(); if (d.gens.length) d.gens.forEach(function (g) { if (!d.qs.some(function (i) { return ASK[i].gen === g; })) qs.push('g:' + g); });
-    if (same && r.lq != null && (ASK[r.lq] || {}).gen) return r.lq;
-    if (same && String(r.lq).indexOf('g:') === 0) return r.lq;
-    var num1 = same ? qs.filter(function (i) { return typeof i === 'string' || ASK[i].gen; }) : []; if (num1.length) qs = num1;
-    if (qs.length > 1) qs = qs.filter(function (i) { return i !== r.lq; });
-    var sc = function (i) { var lv = typeof i === 'string' ? d.lv + 1 : Q[i][1]; return Math.abs(lv - m.aim) + (typeof i === 'number' && m.q[i] ? 1 : 0) + rnd() * .8; };
-    return qs.map(function (i) { return [sc(i), i]; }).sort(function (a, b) { return a[0] - b[0]; })[0][1];
   }
   // new ideas open to you now, best first: basics known, close to your level. fixed = no shuffle, for naming the next one on Home
   function freshIdeas(m, rate, fixed) {
@@ -258,7 +241,7 @@ var ML = (function () {
     if (!out) {
       var due = ORDER.filter(function (id) { return m.ideas[id] && m.ideas[id].due <= today && !wait[id] && free(id); }).sort(function (a, b) { return m.ideas[a].s - m.ideas[b].s || m.ideas[a].due - m.ideas[b].due; });
       var fresh = freshIdeas(m, rate);
-      var canNew = fresh.length && m.newN < (typeof PC !== 'undefined' ? PC.newPerDay() : NEW_PER_DAY) && rate >= .7; // struggling: no new ideas until it settles
+      var canNew = fresh.length && m.newN < newPerDay() && rate >= .7; // struggling: no new ideas until it settles
       var every = rate >= .9 ? 2 : 4;
       var easy = rate < .7 && m.answered % 3 === 2 ? ORDER.filter(function (id) { return m.ideas[id] && m.ideas[id].s >= 1 && m.ideas[id].last !== today && !wait[id] && free(id); }).sort(function (a, b) { return IDEAS[a].lv - m.ideas[a].s - IDEAS[b].lv + m.ideas[b].s; }) : [];
       if (easy.length) out = go(easy[0], 'extra'); // struggling: every third question is one you're likely to get
@@ -308,5 +291,29 @@ var ML = (function () {
     return { d7: b.d7, d30: b.d30, first7: first(6, 15), first30: first(28, 999), ladder: ladder, seen: ids.length, total: ORDER.length, due: ids.filter(function (id) { return m.ideas[id].due <= today; }).length, tomorrow: ids.filter(function (id) { return m.ideas[id].due === today + 1; }).length,
       sureWrong: ids.filter(function (id) { return m.ideas[id].sw; }), shaky: ids.filter(function (id) { return m.ideas[id].missed != null && m.ideas[id].s === 0; }), sure: m.sure };
   }
-  return { STEPS: STEPS, D: D, IDEAS: IDEAS, ORDER: ORDER, OF: OF, ASK: ASK, build: build, init: init, choose: choose, freshIdeas: freshIdeas, grade: grade, memory: memory, parseNum: parseNum, gradeNum: gradeNum, gradeText: gradeText, gradeCall: gradeCall, keyCheck: keyCheck, overlap: overlap, show: show, dayNo: dayNo, recentRate: recentRate, parts: parts };
+    return { init: init, choose: choose, freshIdeas: freshIdeas, grade: grade, memory: memory };
+  }
+  // Old saves counted answers, not days. Give credit for what was right, but cautiously, and spread the first reviews out (8 a day).
+  function mktMigrate(m, today) {
+    var t = Date.parse(m.day), last = isFinite(t) ? Math.min(today, dayNo(new Date(t))) : null, list = [];
+    ORDER.forEach(function (id) {
+      if (m.ideas[id]) return;
+      var rs = IDEAS[id].qs.map(function (i) { return m.q[i]; }).filter(isObj); if (!rs.length) return;
+      var missed = rs.some(function (r) { return !r.box; }), avg = rs.reduce(function (a, r) { return a + num(r.box, 0, 0, 4); }, 0) / rs.length;
+      list.push({ id: id, s: missed ? 0 : Math.max(0, Math.min(3, Math.round(avg) - 1)), n: rs.length });
+    });
+    list.sort(function (a, b) { return a.s - b.s; }).forEach(function (x, k) { m.ideas[x.id] = { s: x.s, due: today + Math.min(35, Math.floor(k / 8)), last: last, first: last == null ? today : last, n: x.n, bad: 0, old: 1 }; });
+  }
+  // the question to ask for an idea: not the last one asked, unseen first, close to your level; after a missed number drill, the same drill again (new numbers)
+  function mktQuestion(m, Q, id, same) {
+    var d = IDEAS[id], r = m.ideas[id] || {}, qs = d.qs.slice(); if (d.gens.length) d.gens.forEach(function (g) { if (!d.qs.some(function (i) { return ASK[i].gen === g; })) qs.push('g:' + g); });
+    if (same && r.lq != null && (ASK[r.lq] || {}).gen) return r.lq;
+    if (same && String(r.lq).indexOf('g:') === 0) return r.lq;
+    var num1 = same ? qs.filter(function (i) { return typeof i === 'string' || ASK[i].gen; }) : []; if (num1.length) qs = num1;
+    if (qs.length > 1) qs = qs.filter(function (i) { return i !== r.lq; });
+    var sc = function (i) { var lv = typeof i === 'string' ? d.lv + 1 : Q[i][1]; return Math.abs(lv - m.aim) + (typeof i === 'number' && m.q[i] ? 1 : 0) + rnd() * .8; };
+    return qs.map(function (i) { return [sc(i), i]; }).sort(function (a, b) { return a[0] - b[0]; })[0][1];
+  }
+  var MD = deck(IDEAS, ORDER, mktQuestion, function () { return typeof PC !== 'undefined' ? PC.newPerDay() : NEW_PER_DAY; }, mktMigrate);
+  return { STEPS: STEPS, D: D, IDEAS: IDEAS, ORDER: ORDER, OF: OF, ASK: ASK, build: build, deck: deck, fromMM: fromMM, init: MD.init, choose: MD.choose, freshIdeas: MD.freshIdeas, grade: MD.grade, memory: MD.memory, parseNum: parseNum, gradeNum: gradeNum, gradeText: gradeText, gradeCall: gradeCall, keyCheck: keyCheck, overlap: overlap, show: show, dayNo: dayNo, recentRate: recentRate, parts: parts };
 })();

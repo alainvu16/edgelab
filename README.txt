@@ -12,8 +12,11 @@ catan.js       Catan: rules, board, bots and what a position is worth (K holds t
 catan-app.js   Catan on the screen: the game, the coach, 10 practice ideas. Off the daily plan
 markets.js     question bank, question screen, memory screen
 mktideas.js    ideas, the basics they need, wording, answer key, quote matches
-mktlearn.js    number drills, situations, offline grader, review schedule (1, 3, 7, 16, 35 days)
+mktlearn.js    number drills, situations, offline grader, the review schedule every subject uses (1, 3, 7, 16, 35 days)
 mktcards.js    first-time topic cards.  mktdata.js, tapedata.js: market data, refreshed weekly by .github/workflows
+learn.js       the same teaching for every other subject: lesson, question, choices when stuck, review days, first test, then and now (App.S.learn)
+learn-chess.js, learn-xq.js, learn-poker.js, learn-more.js   each subject's ideas and answer keys (learn-more: math and words)
+chesspos.js    chess positions for learn-chess.js. Add new ones at the end, never reorder
 momentum.js, macro.js, tape.js, tonebot.js   Momentum Lab, Macro Desk, Tape School, ToneBot School
 chess*.js, engine.js, puzzles.js, worker.js  chess.  xq*.js: xiangqi.  poker.js: poker
 edge.js        sharpness per subject, monthly test.  roadmap.js: path to an edge
@@ -26,5 +29,5 @@ sw.js          the offline copy
 RULES FOR CHANGES
 - Never reorder or delete bank questions: saved progress uses their positions. Add new ones at the end.
 - When an app file changes, raise ?v= in index.html and V in sw.js to the same number.
-- Run the checks first: node tests/run.js (needs Node and Playwright; add app, games or catan for one part). They use made-up saves in tests/saves.js.
+- Run the checks first: node tests/run.js (needs Node and Playwright; add app, games, catan or learn for one part). They use made-up saves in tests/saves.js.
 - This repo is public: no tokens, no real progress.
