@@ -1,1 +1,24 @@
-Edge Lab offline app. Upload every file in this folder to a free GitHub Pages site (see instructions in the chat). Open the site once in Safari, then Share > Add to Home Screen. After that it works with no connection.
+Edge Lab: an offline training app for markets, chess, poker and xiangqi. Plain JavaScript, no build step.
+Live at https://alainvu16.github.io/edgelab. On iPhone: open it in Safari, then Share > Add to Home Screen.
+
+THE MAP
+index.html     page, look (all shared styles), icons, start-up
+core.js        saves, backups, navigation and slide/swipe, sheets, Home (Today), running the plan and quick play, settings
+pace.js        your speed and accuracy, today's plan, how many new ideas a day, the Progress screen
+markets.js     question bank, question screen, memory screen
+mktideas.js    ideas, the basics they need, wording, answer key, quote matches
+mktlearn.js    number drills, situations, offline grader, review schedule (1, 3, 7, 16, 35 days)
+mktcards.js    first-time topic cards.  mktdata.js, tapedata.js: market data, refreshed weekly by .github/workflows
+momentum.js, macro.js, tape.js, tonebot.js   Momentum Lab, Macro Desk, Tape School, ToneBot School
+chess*.js, engine.js, puzzles.js, worker.js  chess.  xq*.js: xiangqi.  poker.js: poker
+edge.js        sharpness per subject, monthly test.  roadmap.js: path to an edge
+glossary.js, glossmore.js, respell.js, wisdom.js, sages.js   words and sourced quotes
+math.js, think.js, street.js, streetdata.js, popmix.js        quick games and pop-ups
+future.css     the optional Mission console look
+sw.js          the offline copy
+
+RULES FOR CHANGES
+- Never reorder or delete bank questions: saved progress uses their positions. Add new ones at the end.
+- When an app file changes, raise ?v= in index.html and V in sw.js to the same number.
+- Run the checks first: node tests/run.js (needs Node and Playwright). They use made-up saves in tests/saves.js.
+- This repo is public: no tokens, no real progress.

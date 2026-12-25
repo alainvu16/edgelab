@@ -19,8 +19,7 @@ var XQ = (function () {
   var XP = ((App.X().xqPuzzles) || []).concat(typeof XQ_MORE_PUZ !== 'undefined' ? XQ_MORE_PUZ : []); // Oct 18: mate-in-2 puzzles appended after the originals (progress is keyed by position)
   function st() {
     var x = App.S.xq;
-    if (x.level == null) { x.level = 1; x.games = { w: 0, l: 0, d: 0 }; x.labels = true; x.drill = {}; x.lessons = {}; }
-    return x;
+    return App.fill(x, { level: 1, games: { w: 0, l: 0, d: 0 }, labels: true, drill: {}, lessons: {} });
   }
   // ---------- character memory (Leitner boxes) ----------
   var CHARS = [];

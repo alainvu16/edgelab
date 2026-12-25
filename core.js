@@ -264,6 +264,8 @@ var App = (function () {
     $('#yes').onclick = function () { replaceState(st, 'before restore'); closeModal(); toast('Restored.'); tab('home'); };
   }
   // how much real activity a state holds, so an empty copy never overwrites a played one
+  // fills in fields a save is missing, or holds as the wrong type, and leaves every good field alone
+  function fill(o, d) { for (var k in d) if (o[k] == null || typeof o[k] !== typeof d[k] || Array.isArray(o[k]) !== Array.isArray(d[k])) o[k] = d[k]; return o; }
   function progressScore(s) {
     if (!s) return 0;
     var c = s.chess || {}, x = s.xq || {}, p = s.poker || {}, m = s.mkt || {}, v = s.vocab || {};
@@ -337,7 +339,7 @@ var App = (function () {
   var mods = {}, curTab = 'home', stack = [];
   function reg(name, mod) { mods[name] = mod; }
   function tab(name) {
-    curTab = name; stack = [];
+    curTab = name; stack = []; if (typeof PC !== 'undefined' && !QP.today) PC.stop();
     $$('#tabs button').forEach(function (b) { b.setAttribute('aria-current', b.dataset.tab === name ? 'true' : 'false'); });
     if (name === 'home') home(); else { mods[name].home(); offerPlacement(name); }
   }
@@ -371,7 +373,7 @@ var App = (function () {
         (prev ? '<div class="panel" style="gap:4px"><span class="eyebrow">Last time · ' + prev.d + '</span><div class="small">' + esc(prev.headline) + '</div></div>' : '') +
         (last.next ? coachHTML('info', '<b>Start here:</b> ' + last.next) : '') +
         '<div class="btns"><button class="btn primary" id="blgo">Start learning</button><button class="btn" id="blre">Retake baseline</button></div>';
-      $('#blgo', v).onclick = function () { stack = []; playNow(k); };
+      $('#blgo', v).onclick = function () { stack = []; if (QP.today) { PC.roundOver(); qpBlockDone(function () {}, true); } else playNow(k); };
       $('#blre', v).onclick = function () { mods[k].baseline(); };
     });
   }
@@ -381,13 +383,24 @@ var App = (function () {
   function screen(title, fn, opts) {
     opts = opts || {};
     if (opts.replace) stack.pop();
-    stack.push({ title: title, fn: fn });
+    var top = stack[stack.length - 1]; if (top) top.y = $('#main').scrollTop; if (stack.length === 1) rootY = top.y;
+    stack.push({ title: title, fn: fn, under: !top ? null : QP.today && stack.length === 1 && homeShot ? homeShot : ghost() });
     draw();
   }
-  var backTap = false; // true only when the person taps the ‹ arrow (activities also call back() when a round ends)
+  var backTap = false; // true only when the person taps the back arrow or swipes (activities also call back() when a round ends)
+  var homeShot = null; // what Home looked like when today's plan was started from it: swiping back shows it underneath
+  var rootY = 0;       // how far down the section page was, so going back lands where you left
   function back() {
+    var y = stack.length === 2 ? rootY : (stack[stack.length - 2] || {}).y || 0;
     stack.pop();
     if (!stack.length) { tab(curTab); } else draw();
+    $('#main').scrollTop = y;
+    // today's plan: backing out keeps your place in the plan and returns to Home; an activity that ended by itself moves on to the next item
+    if (QP.active && QP.today) {
+      if (backTap && stack.length <= 1) { endRun(); tab('home'); return; }
+      if (!backTap) setTimeout(function () { if (QP.active && QP.today && stack.length <= 1 && !$('#modal').innerHTML) { PC.roundOver(); qpBlockDone(function () {}, true); } }, 0);
+      return;
+    }
     // quick play is continuous: if you leave an activity and nothing new opens, the next block starts by itself
     // Oct 18: in a section's Play now, backing out means you're done: stop quietly (Play now on the section page restarts it)
     if (backTap && QP.active && QP.only && stack.length <= 1) { playNowEnd(); tab(curTab); return; }
@@ -395,26 +408,79 @@ var App = (function () {
   }
   function draw() {
     var top = stack[stack.length - 1];
+    slide();
     // fresh container each screen, so callbacks from an abandoned screen write into a detached node
     var old = $('#view'), view = document.createElement('div'); view.className = 'wrap'; view.id = 'view';
     old.parentNode.replaceChild(view, old);
     header(top.title, stack.length > 1);
     top.fn(view);
     $('#main').scrollTop = 0;
+    if (typeof PC !== 'undefined') PC.mark();
   }
   function root(title, fn) { stack = []; screen(title, fn); }
+
+  // ---------- iPhone-style movement: screens push in from the right, slide back out, and follow your finger from the left edge ----------
+  var still = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  var EASE = 'cubic-bezier(.32,.72,0,1)', was = null, noSlide = false;
+  // a picture of the current screen: a copy with its ids removed, so no code can mistake it for the live one
+  function ghost() {
+    var m = $('#main'), g = document.createElement('div'); g.className = 'shot'; g.setAttribute('aria-hidden', 'true');
+    var c = $('#view').cloneNode(true); c.removeAttribute('id'); $$('[id]', c).forEach(function (x) { x.removeAttribute('id'); });
+    var hold = document.createElement('div'); hold.style.transform = 'translateY(' + -m.scrollTop + 'px)'; hold.appendChild(c); g.appendChild(hold);
+    g.style.top = m.offsetTop + 'px'; g.style.height = m.offsetHeight + 'px'; return g;
+  }
+  function anim(el, from, to, ms) { return el.animate ? el.animate([{ transform: 'translateX(' + from + ')' }, { transform: 'translateX(' + to + ')' }], { duration: ms || 360, easing: EASE, fill: 'both' }) : { cancel: function () {} }; }
+  // several screens can change in one tap (back, then the next puzzle): only the first and last count
+  function slide() {
+    if (was || noSlide || still.matches || document.hidden || !$('#view').children.length) return;
+    was = { g: ghost(), n: was0.n };
+    requestAnimationFrame(function () {
+      var w = was; was = null; var d = stack.length - w.n; was0 = { n: stack.length };
+      if (!d || (d > 0 && stack.length < 2) || $('#main').classList.contains('drag')) return;
+      var m = $('#main'); w.g.classList.add(d > 0 ? 'below' : 'above'); m.parentNode.appendChild(w.g); m.classList.add('moving');
+      var a = anim(m, d > 0 ? '100%' : '-28%', '0'), b = anim(w.g, '0', d > 0 ? '-28%' : '100%');
+      setTimeout(function () { a.cancel(); b.cancel(); w.g.remove(); if (!$('.shot').parentNode) m.classList.remove('moving'); }, 370);
+    });
+  }
+  var was0 = { n: 0 };
+  function settle() { was0 = { n: stack.length }; }
+  function swipeBack() {
+    var m = $('#main'), t = null;
+    function clear() { if (t && t.g) t.g.remove(); m.style.transform = ''; m.classList.remove('moving', 'drag'); t = null; }
+    m.addEventListener('touchstart', function (e) { if (t || e.touches.length !== 1 || stack.length < 2 || e.touches[0].clientX > 24 || $('#modal').innerHTML) return; t = { x: e.touches[0].clientX, y: e.touches[0].clientY, at: Date.now(), on: false }; }, { passive: true });
+    m.addEventListener('touchmove', function (e) {
+      if (!t || t.end) return; var dx = e.touches[0].clientX - t.x, dy = Math.abs(e.touches[0].clientY - t.y);
+      if (!t.on) { if (dy > 10 && dy > dx) { t = null; return; } if (dx < 8) return; t.on = true; t.g = (stack[stack.length - 1] || {}).under; if (t.g) { t.g.className = 'shot below'; m.parentNode.appendChild(t.g); } m.classList.add('moving', 'drag'); }
+      e.preventDefault(); t.dx = Math.max(0, dx); m.style.transform = 'translateX(' + t.dx + 'px)'; if (t.g) t.g.style.transform = 'translateX(' + (-28 + 28 * t.dx / innerWidth) + '%)';
+    }, { passive: false });
+    function end(e) {
+      if (!t || t.end) return; if (!t.on) { t = null; return; }
+      var go = e.type === 'touchend' && (t.dx > innerWidth * .38 || (t.dx > 40 && t.dx / (Date.now() - t.at) > .45)); t.end = true;
+      var a = anim(m, t.dx + 'px', go ? '100%' : '0', 220); if (t.g) t.g.style.transition = 'transform .22s', t.g.style.transform = go ? 'none' : 'translateX(-28%)';
+      setTimeout(function () { if (go) { noSlide = true; goBack(); noSlide = false; settle(); } a.cancel(); clear(); }, 220);
+    }
+    m.addEventListener('touchend', end); m.addEventListener('touchcancel', end);
+  }
+  function goBack() { backTap = true; try { back(); } finally { backTap = false; } }
+
   function header(title, canBack) {
-    var h = $('#top');
-    h.innerHTML = (canBack ? '<button class="back" aria-label="Back" id="bk">‹</button><div class="crumb">' + esc(title) + '</div>'
-      : '<div class="brand">Edge<b>Lab</b></div><div class="crumb"></div>') +
-      (QP.active ? '<button class="timer" id="qpn" style="color:var(--accent);border-color:var(--accent)" aria-label="Skip to next quick play block">Skip ⟳</button><button class="timer" id="qpx" aria-label="Stop quick play">Stop ■</button>' : '') +
-      (QP.active ? '' : '<button class="timer" id="tm" aria-label="Session timer"></button>');
-    if (QP.active) $('#qpn').onclick = function () { var a = qpPick(); var sheet = modal('<div class="grab"></div><span class="eyebrow">Quick play</span><h2>Skip to: ' + qname(a.k) + '</h2><p><b>' + esc(a.label) + '</b></p><div class="btns"><button class="btn primary" id="qgo">Go</button><button class="btn" id="qx">Stay</button></div><button class="btn ghost" id="qstop">Stop quick play</button>'); $('#qgo', sheet).onclick = function () { qpLaunch(a); }; $('#qx', sheet).onclick = closeModal; $('#qstop', sheet).onclick = qpStop; };
-    if (QP.active) $('#qpx').onclick = qpStop;
-    if (canBack) $('#bk').onclick = function () { backTap = true; back(); backTap = false; };
-    if ($('#tm')) $('#tm').onclick = sessionSheet;
+    var h = $('#top'), run = QP.active && canBack, on = S.session && S.session.active;
+    h.innerHTML = '<div class="hl">' + (canBack ? '<button class="back" aria-label="Back" id="bk"><svg viewBox="0 0 12 21" width="12" height="21" aria-hidden="true"><path d="M10.5 1.5 1.5 10.5l9 9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '') + '</div>' +
+      '<div class="crumb">' + esc(title === 'Home' ? 'Today' : title) + '</div><div class="hr">' +
+      (run ? '<button class="hbtn" id="qpn">Skip</button>' + (QP.today ? '' : '<button class="hbtn" id="qpx">Stop</button>') : on ? '<button class="timer" id="tm" aria-label="Session timer"></button>' : !canBack ? '<button class="hbtn" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#i-gear"/></svg></button>' : '') + '</div>' +
+      (run && QP.today ? '<div class="planbar" role="img" aria-label="Today’s plan">' + PC.items().map(function (i) { var d = PC.isDone(i); return '<i><b style="width:' + (d ? 100 : Math.min(95, Math.round(i.n / i.target * 100))) + '%"></b></i>'; }).join('') + '</div>' : '');
+    if (run) $('#qpn').onclick = function () {
+      if (QP.today) { var nx = PC.swap(); if (nx) qpLaunch(planPick(nx)); return; }
+      var a = qpPick(); var sheet = modal('<div class="grab"></div><h2>Skip to ' + qname(a.k) + '?</h2><p>' + esc(a.label) + '</p><div class="btns"><button class="btn" id="qx">Stay here</button><button class="btn primary" id="qgo">Skip</button></div>'); $('#qgo', sheet).onclick = function () { qpLaunch(a); }; $('#qx', sheet).onclick = closeModal; };
+    if (run && !QP.today) $('#qpx').onclick = function () { qpStop(); tab('home'); };
+    if (canBack) $('#bk').onclick = goBack;
+    if ($('#gear').id) $('#gear').onclick = settingsScreen;
+    if ($('#tm').id) $('#tm').onclick = sessionSheet;
+    document.body.classList.toggle('run', !!run); // inside a plan or quick play the tab bar steps aside
+    h.classList.toggle('home', !canBack && title === 'Home'); h.classList.remove('scrolled');
     tickUI();
   }
+  function reheader() { var t = stack[stack.length - 1]; if (t) header(t.title, stack.length > 1); }
 
   // ---------- session timer ----------
   var lastTick = Date.now(), lastTouch = Date.now();
@@ -429,7 +495,7 @@ var App = (function () {
     if (vis && S.session.active) {
       S.session.used += dt; S.session.sinceBreak += dt; save();
     }
-    if (vis && (curTab !== 'home' || stack.length > 1) && now - lastTouch < 120000) logDay(); // Oct 18: daily games opened from Home count as a training day too
+    if (vis && (curTab !== 'home' || stack.length > 1) && now - lastTouch < 120000) { logDay(); if (typeof PC !== 'undefined') PC.tick(dt); } // Oct 18: daily games opened from Home count as a training day too
     if (vis && curTab !== 'home' && now - lastTouch < 120000) {
       S.hours = S.hours || {}; S.hours[curTab] = (S.hours[curTab] || 0) + dt;
       if (Math.floor((S.hours[curTab] - dt) / 60000) !== Math.floor(S.hours[curTab] / 60000)) save();
@@ -439,7 +505,7 @@ var App = (function () {
   function tickUI() {
     var t = $('#tm'); if (!t) return;
     var ss = S.session;
-    if (!ss.active) { t.textContent = 'Start session'; t.className = 'timer'; return; }
+    if (!ss.active) return;
     var left = ss.limit * 60000 - ss.used;
     t.textContent = left > 0 ? fmt(left) + ' left' : 'Time’s up';
     t.className = 'timer' + (left < 5 * 60000 ? ' low' : '');
@@ -467,18 +533,18 @@ var App = (function () {
       var y = addDays(new Date(), -1).toDateString();
       S.streakDays = S.lastDay === y ? S.streakDays + 1 : 1; S.lastDay = today;
     }
-    save(); tickUI();
+    save(); reheader();
   }
   function sessionSheet() {
     var ss = S.session;
     var opts = [15, 30, 45, 60, 90];
-    modal('<div class="grab"></div><h2>Session length</h2><p class="mute">Pick how long you want to train. You will get a heads-up when time is up, never in the middle of a game.</p>' +
+    modal('<div class="grab"></div><h2>Sessions, breaks and look</h2><p class="mute">Pick how long you want to train. You will get a heads-up when time is up, never in the middle of a game.</p>' +
       '<div class="btns">' + opts.map(function (m) { return '<button class="btn' + (ss.active && ss.limit === m ? ' primary' : '') + '" data-m="' + m + '">' + m + ' min</button>'; }).join('') + '</div>' +
-      '<h3>Market breaks</h3><p class="mute small">A short trading quiz after every stretch of play.</p>' +
-      '<div class="seg" id="bev">' + [8, 12, 20, 0].map(function (m) { return '<button aria-pressed="' + (S.breakEvery === m) + '" data-b="' + m + '">' + (m ? 'Every ' + m + ' min' : 'Off') + '</button>'; }).join('') + '</div>' +
-      '<h3>Look</h3><div class="seg" id="skn">' + [['classic', 'Classic'], ['future', 'Mission console']].map(function (o) { return '<button aria-pressed="' + ((S.skin || 'future') === o[0]) + '" data-look="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>' +
+      '<h3>Market breaks</h3><p class="mute small">During a timed session, a short trading quiz after this much play.</p>' +
+      '<div class="seg" id="bev">' + [8, 12, 20, 0].map(function (m) { return '<button aria-pressed="' + (S.breakEvery === m) + '" data-b="' + m + '">' + (m ? m + ' min' : 'Off') + '</button>'; }).join('') + '</div>' +
+      '<h3>Look</h3><div class="seg" id="skn">' + [['app', 'iPhone'], ['future', 'Mission console']].map(function (o) { return '<button aria-pressed="' + ((S.skin === 'future' ? 'future' : 'app') === o[0]) + '" data-look="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>' +
       '<h3>Full-day nudge</h3><p class="mute small">In quick play, once a day after this many answers, a suggestion to stop for the day.</p>' +
-      '<div class="seg" id="fdn">' + [120, 180, 250, 0].map(function (m) { var cur = S.fullDay == null ? 180 : S.fullDay; return '<button aria-pressed="' + (cur === m) + '" data-fd="' + m + '">' + (m ? m + ' answers' : 'Off') + '</button>'; }).join('') + '</div>' +
+      '<div class="seg" id="fdn">' + [120, 180, 250, 0].map(function (m) { var cur = S.fullDay == null ? 180 : S.fullDay; return '<button aria-pressed="' + (cur === m) + '" data-fd="' + m + '">' + (m || 'Off') + '</button>'; }).join('') + '</div>' +
       (sampleFn ? '<h3>Explain like I’m 5</h3><div class="seg" id="simps">' + [['off', 'Button only'], ['wrong', 'When I’m wrong'], ['always', 'Always']].map(function (o) { return '<button aria-pressed="' + ((S.simple || 'wrong') === o[0]) + '" data-sm="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div><p class="mute small">Rewrites coach notes in kid-simple words using Claude (needs a connection).</p>' : '') +
       '<h3>Celebrations</h3><div class="seg" id="fxs"><button aria-pressed="' + (S.fx !== false) + '" data-fx="1">On</button><button aria-pressed="' + (S.fx === false) + '" data-fx="0">Off</button></div><p class="mute small">After wins and level-ups: dollar bills, poker chips, gold chess pieces and xiangqi discs rain down. Tap On to preview.</p>' +
       (ss.active ? '<button class="btn ghost" id="endS">End session now</button>' : '') +
@@ -510,6 +576,7 @@ var App = (function () {
       if (!QP.limitNoted) { QP.limitNoted = true; toast('Your ' + ss.limit + ' minutes are up · quick play keeps going until you stop'); }
     }
     if (QP.active) {
+      if (QP.today) { ss.sinceBreak = 0; save(); if (PC.curDone()) { PC.roundOver(); qpBlockDone(done || function () {}); } else { reheader(); if (done) done(); } return; }
       QP.count++;
       if (QP.count >= QP.quota || Date.now() - QP.start > 7 * 60000) { save(); qpBlockDone(done || function () {}); return; }
       ss.sinceBreak = 0; // quick play already rotates through markets
@@ -546,7 +613,9 @@ var App = (function () {
     a.edge = true; a.why = nm + ' faded the most since you last trained it. Re-testing it first brings your edge back fastest.'; a.label = 'Edge check · ' + a.label;
     return a;
   }
+  function planPick(i) { return { k: i.k === 'quotes' ? 'sage' : i.k, label: i.label, why: esc(i.why), item: i, go: function () { PC.go(i); } }; }
   function qpPick() {
+    if (QP.today) { var pi = PC.next(); if (pi) return planPick(pi); }
     if (QP.only && mods[QP.only] && mods[QP.only].quick) return sectionPick(QP.only);
     if (QP.edge > 0 && typeof EG !== 'undefined') { var ea = edgePick(); if (ea) return ea; }
     var prog = { chess: ((S.chess.rating || 800) - 600) / 1400, xq: ((S.xq.level || 1) - 1) / 7, poker: ((S.poker.level || 1) - 1) / 11, mkt: ((S.mkt.level || 1) - 1) / 7 };
@@ -585,25 +654,35 @@ var App = (function () {
     var a = weighted(list.length ? list : all); a.k = k; return a;
   }
   function qpLaunch(a) {
+    if (curTab === 'home' && stack.length === 1) homeShot = ghost();
     if (['poker', 'mkt', 'chess', 'xq'].indexOf(a.k) >= 0) QP.lastK = a.k; QP.last = a.k; QP.lastLabel = a.label; recentAdd('qpLabel', a.label, 4); QP.count = 0; QP.quota = a.quota || 1; QP.start = Date.now(); QP.n++;
     QP.blocks[a.k] = (QP.blocks[a.k] || 0) + 1; QP.cur = a;
+    if (QP.today && a.item) PC.start(a.item);
     if (a.edge) QP.edge = Math.max(0, (QP.edge || 0) - 1);
     closeModal();
     if (!mods[a.k]) { tab('home'); } else { curTab = a.k; stack = []; $$('#tabs button').forEach(function (b) { b.setAttribute('aria-current', b.dataset.tab === a.k ? 'true' : 'false'); }); mods[a.k].home(); }
     a.go();
-    toast('Quick play · ' + a.label);
+    if (!QP.today) toast(a.label);
   }
+  // today's plan (pace.js): runs the items in order, then stops
+  function startToday() {
+    if (!PC.next()) return quickPlay();
+    QP.active = true; QP.today = true; QP.only = null; QP.limitNoted = false; QP.blocks = {}; QP.n = 0; QP.last = null; QP.lastLabel = ''; QP.edge = 0;
+    qpLaunch(planPick(PC.next()));
+  }
+  function endRun() { QP.active = false; QP.today = false; QP.only = null; FADE.run = 0; S.qpOn = 0; S.qpOnly = null; if (typeof PC !== 'undefined') PC.stop(); save(); closeModal(); }
   function quickPlay(edge, only) {
+    QP.today = false; PC.stop();
     S.qpOn = 1; S.qpOnly = only || null; save();
     QP.active = true; QP.only = only || null; QP.limitNoted = false; QP.blocks = {}; QP.n = 0; QP.last = null; QP.lastLabel = ''; QP.edge = edge ? 4 : 0;
     qpLaunch(qpPick());
   }
   // section Play now: one button at the top of Chess / Xiangqi / Poker / Markets
   function playNow(k) { quickPlay(false, k); }
-  function playNowEnd() { QP.active = false; QP.only = null; FADE.run = 0; S.qpOn = 0; S.qpOnly = null; save(); closeModal(); toast('Play now stopped'); }
+  function playNowEnd() { endRun(); }
   function playNowBtn(k) {
     var on = QP.active && QP.only === k;
-    return baselineBtn(k) + '<button class="btn primary hqp" id="playnow">' + (on ? 'Keep playing' : 'Play now') + '<span>' + (on ? qname(k) + ' only · keeps going until you stop' : 'Picks your next step and keeps going until you stop') + '</span></button>';
+    return baselineBtn(k) + '<button class="btn primary hqp" id="playnow">' + (on ? 'Keep playing' : 'Play now') + '<span>' + (on ? qname(k) + ' only, until you stop' : 'Your next steps in ' + qname(k) + ', until you stop') + '</span></button>';
   }
   function wirePlayNow(v, k) { var b = $('#playnow', v); if (b) b.onclick = function () { if (QP.active && QP.only === k) qpNext(); else playNow(k); }; var bt = v.querySelector('#bltest'); if (bt) bt.onclick = function () { mods[k].baseline(); }; foldRest(v, k); var ba = v.querySelector('#blagain'); if (ba) ba.onclick = function () { baselineReport(k); }; }
   // Oct 18: each section shows header, Play now and the coach; everything else folds under "Pick it myself" (open state remembered per section)
@@ -619,9 +698,20 @@ var App = (function () {
   }
   function qpNext() { qpLaunch(qpPick()); }
   function edgeCheck() { closeModal(); QP.only = null; S.qpOnly = null; if (QP.active) { QP.edge = 4; qpNext(); } else quickPlay(true); }
-  function qpStop() { QP.active = false; QP.only = null; S.qpOnly = null; FADE.run = 0; S.qpOn = 0; save(); closeModal(); toast('Quick play stopped'); header(stack.length ? stack[stack.length - 1].title : 'Home', stack.length > 1); }
+  function qpStop() { endRun(); reheader(); }
   var QP_WAIT = 4000; // ms before the next block starts by itself
+  function planDone(done) {
+    var x = PC.summary(); endRun();
+    var sheet = modal('<div class="donemark"><svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h2 style="text-align:center">That’s today’s plan</h2>' +
+      '<div class="stats">' + [[x.answers, 'answers'], [x.right === null ? '–' : x.right + '%', 'right'], [x.mins, 'minutes']].map(function (a) { return '<div class="stat"><span class="v">' + a[0] + '</span><span class="k">' + a[1] + '</span></div>'; }).join('') + '</div>' +
+      '<p class="mute" style="text-align:center">' + (x.tomorrow ? 'Tomorrow starts with ' + x.tomorrow + ' review' + (x.tomorrow === 1 ? '' : 's') + '. Sleep helps today stick.' : 'Come back tomorrow for the next step.') + '</p>' +
+      '<button class="btn primary big" id="pdd">Done</button><button class="btn ghost" id="pdk">Keep going</button>', false);
+    $('#pdd', sheet).onclick = function () { closeModal(); tab('home'); };
+    $('#pdk', sheet).onclick = function () { closeModal(); quickPlay(); };
+    celebrate('level');
+  }
   function qpBlockDone(done, left) {
+    if (QP.today && !PC.next()) return planDone(done);
     if (typeof EG !== 'undefined' && EG.fullDay(answersToday())) {
       var fs = modal('<div class="grab"></div><span class="eyebrow">Quick play</span><h2>That’s a full day</h2><p>' + answersToday() + ' answers today. Stopping here helps it stick, and makes tomorrow easy to start. Short, steady days keep your edge better than one huge one.</p><div class="btns"><button class="btn" id="fdk">Keep going</button><button class="btn primary" id="fds">Stop for today</button></div>', false);
       $('#fds', fs).onclick = function () { qpStop(); tab('home'); };
@@ -629,13 +719,13 @@ var App = (function () {
       return;
     }
     var a = qpPick();
-    var sheet = modal('<div class="grab"></div><span class="eyebrow">' + (QP.only ? 'Play now · ' + qname(QP.only) : 'Quick play') + ' · block ' + QP.n + ' done</span><h2>Next up: ' + qname(a.k) + '</h2><p><b>' + esc(a.label) + '</b></p>' + (a.why ? '<p class="mute small">' + a.why + '</p>' : '') +
+    var sheet = modal('<span class="eyebrow">' + (QP.today ? PC.items().filter(PC.isDone).length + ' of ' + PC.items().length + ' done today' : qname(QP.only || QP.last) + ' block done') + '</span><h2>Next: ' + esc(a.label) + '</h2>' + (a.why ? '<p class="mute small">' + a.why + '</p>' : '') +
       '<div class="bar" aria-hidden="true"><i id="qbar" style="width:0%;transition:width ' + QP_WAIT + 'ms linear"></i></div><p class="small mute" id="qcd">Starting by itself in a few seconds.</p>' +
-      '<div class="btns"><button class="btn primary" id="qgo">Go now</button><button class="btn" id="qstay">' + (left ? 'Stay here' : 'Keep doing this') + '</button></div><button class="btn ghost" id="qstop">' + (QP.only ? 'Stop' : 'Stop quick play') + '</button>', false);
+      '<div class="btns"><button class="btn primary" id="qgo">Go now</button><button class="btn" id="qstay">' + (QP.today ? 'Finish later' : left ? 'Stay here' : 'Keep doing this') + '</button></div>' + (QP.today ? '' : '<button class="btn ghost" id="qstop">Stop</button>'), false);
     var auto = setTimeout(function () { if (QP.active && document.body.contains(sheet)) qpLaunch(a); }, QP_WAIT);
     requestAnimationFrame(function () { requestAnimationFrame(function () { var b = $('#qbar', sheet); b.style.width = '100%'; }); });
     $('#qgo', sheet).onclick = function () { clearTimeout(auto); qpLaunch(a); };
-    $('#qstay', sheet).onclick = function () { clearTimeout(auto); QP.count = 0; QP.start = Date.now(); closeModal(); done(); };
+    $('#qstay', sheet).onclick = function () { clearTimeout(auto); if (QP.today) { endRun(); tab('home'); return; } QP.count = 0; QP.start = Date.now(); closeModal(); done(); };
     $('#qstop', sheet).onclick = function () { clearTimeout(auto); qpStop(); done(); };
   }
   var toastT = null;
@@ -740,12 +830,25 @@ var App = (function () {
   }
   // ---------- modal ----------
   function modal(html, onBackdrop) {
-    var m = $('#modal');
-    m.innerHTML = '<div class="modal" id="mbg"><div class="sheet" role="dialog" aria-modal="true">' + html + '</div></div>';
-    $('#mbg').onclick = function (e) { if (e.target.id === 'mbg' && onBackdrop !== false) closeModal(); };
+    var m = $('#modal'), open = !!m.innerHTML || closing, lock = onBackdrop === false; $$('.sheetout').forEach(function (x) { x.remove(); });
+    m.innerHTML = '<div class="modal' + (open ? '' : ' in') + (lock ? ' lock' : '') + '" id="mbg"><div class="sheet" role="dialog" aria-modal="true">' + html + '</div></div>';
+    $('#mbg').onclick = function (e) { if (e.target.id === 'mbg' && !lock) closeModal(); };
+    if (!lock) dragSheet($('.sheet', m));
     return $('.sheet', m);
   }
-  function closeModal() { $('#modal').innerHTML = ''; }
+  var closing = false; // true until the end of the tap that closed a sheet, so one sheet replacing another doesn't bounce
+  function closeModal(from) {
+    var m = $('#modal'), bg = m.firstChild; m.innerHTML = ''; if (!bg || still.matches || document.hidden) return;
+    var g = bg.cloneNode(true); g.removeAttribute('id'); $$('[id]', g).forEach(function (x) { x.removeAttribute('id'); }); g.className = 'modal sheetout'; g.setAttribute('aria-hidden', 'true');
+    if (from > 0) g.style.setProperty('--from', from + 'px'); document.body.appendChild(g); closing = true; setTimeout(function () { closing = false; }, 0); setTimeout(function () { g.remove(); }, 260);
+  }
+  function dragSheet(sh) {
+    var y0 = null, dy = 0, at = 0;
+    sh.addEventListener('touchstart', function (e) { y0 = sh.scrollTop <= 0 && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) ? e.touches[0].clientY : null; dy = 0; at = Date.now(); }, { passive: true });
+    sh.addEventListener('touchmove', function (e) { if (y0 === null) return; dy = e.touches[0].clientY - y0; if (dy <= 0) { sh.style.transform = ''; if (dy < -6) y0 = null; return; } e.preventDefault(); sh.style.transition = 'none'; sh.style.transform = 'translateY(' + dy + 'px)'; }, { passive: false });
+    function end() { if (y0 === null) return; y0 = null; if (dy > 110 || (dy > 30 && dy / (Date.now() - at) > .6)) return closeModal(dy); sh.style.transition = 'transform .25s ' + EASE; sh.style.transform = ''; }
+    sh.addEventListener('touchend', end); sh.addEventListener('touchcancel', end);
+  }
 
   // ---------- coach card ----------
   var GRADES = {
@@ -811,7 +914,7 @@ var App = (function () {
   function coachNote(grade, text, extra) { return coachMove(grade, text, extra, true); } // summaries (round done, line learned, biggest swing): shown, never counted
   function coachHTML(grade, text, extra) {
     var counted = grade && grade !== 'info' && (moveMode === 'skip' || moveMode === 'helped' ? 'nocount' : tally());
-    if (counted && moveMode !== 'helped' && typeof EG !== 'undefined') EG.note(subjNow(), { right: 1, best: 1, great: 1, good: 1, inacc: 0.5, half: 0.5 }[grade] || 0);
+    if (counted && moveMode !== 'helped' && typeof EG !== 'undefined') { var sj = subjNow(), cr = { right: 1, best: 1, great: 1, good: 1, inacc: 0.5, half: 0.5 }[grade] || 0; EG.note(sj, cr); if (typeof PC !== 'undefined') PC.note(sj, cr); }
     var fade = counted === true ? fadeNote(grade) : '';
     var g = GRADES[grade] || GRADES.info;
     if (grade === 'wrong' && Date.now() - idkAt < 1500) g = ['ok', 'Here’s how it works'];
@@ -887,16 +990,17 @@ var App = (function () {
   }
   // Settings live behind one button on Home, so nothing big gets tapped by accident.
   // Reset sits folded at the bottom and still asks to confirm (a safety copy is kept under Backups).
+  function screen0() { return window.screen.width + '×' + window.screen.height + ', view ' + innerWidth + '×' + innerHeight + (navigator.standalone ? ', app' : ''); }
   function settingsScreen() {
     screen('Settings', function (v) {
-      v.innerHTML = '<div class="list">' +
-        '<button class="item" id="ss1"><span class="grow"><span class="t">Session, breaks and look</span><br><span class="s">Time box, market breaks, full-day nudge, celebrations</span></span><span class="end">›</span></button>' +
-        '<button class="item" id="ss2"><span class="grow"><span class="t">Backups</span><br><span class="s">Daily copies, backup code, restore</span></span><span class="end">›</span></button>' +
-        '<button class="item" id="ss3"><span class="grow"><span class="t">Celebrations</span><br><span class="s">After wins and level-ups</span></span><span class="end">' + (S.fx === false ? 'Off' : 'On') + '</span></button></div>' +
-        '<details class="panel" style="margin-top:18px"><summary class="small mute" style="cursor:pointer">Danger zone</summary><p class="small mute">Starts every subject over. A safety copy is saved first, so you can restore it from Backups.</p><button class="btn" id="reset" style="color:var(--bad);border-color:var(--bad)">Reset all progress…</button></details>';
+      v.innerHTML = '<h1>Settings</h1><div class="group">' + cell('id="ss0"', 'pace', 'Daily goal and pace', '', PC.minutes() + ' min') + cell('id="ss1"', 'edge', 'Sessions, breaks and look') + cell('id="ss3"', 'think', 'Celebrations', '', S.fx === false ? 'Off' : 'On') + '</div>' +
+        '<div class="group">' + cell('id="ss2"', 'cloud', 'Backups', 'Daily copies, GitHub, backup code') + '</div>' +
+        '<div><div class="group"><button class="cell" id="reset" style="color:var(--bad);justify-content:center">Reset all progress…</button></div><p class="foot">Starts every subject over. A safety copy is saved first, so you can restore it from Backups.</p></div>' +
+        '<p class="foot" style="text-align:center">Edge Lab ' + esc(((document.querySelector('script[src*="core.js"]') || {}).src || '').split('v=')[1] || '') + '<br><span style="font-size:11px">Screen ' + screen0() + '</span></p>';
+      $('#ss0', v).onclick = PC.screen;
       $('#ss1', v).onclick = sessionSheet;
       $('#ss2', v).onclick = backupScreen;
-      $('#ss3', v).onclick = function () { S.fx = S.fx === false; save(); if (S.fx) celebrate('level'); App.back(); settingsScreen(); };
+      $('#ss3', v).onclick = function () { S.fx = S.fx === false; save(); if (S.fx) celebrate('level'); draw(); };
       $('#reset', v).onclick = function () {
         modal('<h2>Reset all progress?</h2><p class="mute">Levels, ratings and stats go back to the start. A safety copy is kept under Backups, so you can undo this.</p><div class="btns"><button class="btn" id="no">Keep my progress</button><button class="btn" id="yes" style="color:var(--bad);border-color:var(--bad)">Reset</button></div>');
         $('#no').onclick = closeModal;
@@ -904,38 +1008,39 @@ var App = (function () {
       };
     });
   }
+  var TILE = { mkt: 'mkt', chess: 'chess', poker: 'poker', xq: 'xq', words: 'words', math: 'math', quotes: 'quote', street: 'street', think: 'think', books: 'books', pace: 'pace', cloud: 'cloud', path: 'path', edge: 'edge' };
+  function tile(k) { return '<span class="tile t-' + k + '" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19"><use href="#i-' + (TILE[k] || 'mkt') + '"/></svg></span>'; }
+  function cell(id, k, t, s, end) { return '<button class="cell" ' + id + '>' + tile(k) + '<span class="grow"><span class="t">' + t + '</span>' + (s ? '<span class="s">' + s + '</span>' : '') + '</span>' + (end ? '<span class="end">' + end + '</span>' : '') + CHEV + '</button>'; }
+  var CHEV = '<svg class="chev" viewBox="0 0 8 13" width="8" height="13" aria-hidden="true"><path d="M1.5 1.5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var homeDay = '';
   function home() {
     root('Home', function (v) {
-      var hr = new Date().getHours();
-      var greet = hr < 5 ? 'Late session' : hr < 12 ? 'Morning' : hr < 18 ? 'Afternoon' : 'Evening';
-      var ss = S.session;
-      v.innerHTML =
-        quoteHTML() + frontHTML(greet) + gamesHTML() +
-        (progressScore(S) === 0 ? '<button class="item" id="rsc"><span class="grow"><span class="t">Moving from another device?</span><br><span class="s">Paste your backup code to bring your progress here.</span></span><span class="end">›</span></button>' : '') +
-        (QP.active ? '<div class="row"><button class="btn sm ghost" id="qpstop">Stop quick play</button></div>' : '') +
-        focusHTML() +
-        (typeof RM !== 'undefined' ? '<button class="item" id="path" style="flex-direction:column;align-items:stretch;gap:6px"><div class="row"><span class="t grow">Your path to an edge</span><span class="end">›</span></div>' + RM.summary().map(function (r) { return '<div class="row small"><span style="width:62px">' + r.name + '</span><div class="bar grow"><i style="width:' + Math.round(r.pct * 100) + '%"></i></div><span class="mute" style="width:118px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + (r.done ? 'Edge reached' : r.stageName) + '</span></div>'; }).join('') + '</button>' : '') +
-        // Oct 17 (v56): Home kept short. Quick play does what Start a session / Next up / Today’s 30 minutes used to; stats sit folded.
-        '<details class="panel more"><summary class="eyebrow" style="cursor:pointer">More stats</summary>' +
-        '<div><span class="eyebrow">Hours toward ' + HOUR_GOAL + ' each</span><div class="list" style="gap:6px">' + [['chess', 'Chess'], ['xq', 'Xiangqi'], ['poker', 'Poker'], ['mkt', 'Markets']].map(function (t) { var h = hoursOf(t[0]); return '<div class="row"><span class="small" style="width:70px">' + t[1] + '</span><div class="bar grow"><i style="width:' + Math.min(100, h / HOUR_GOAL * 100) + '%"></i></div><span class="mono small mute" style="width:52px;text-align:right">' + (h < 1 ? Math.round(h * 60) + 'm' : h.toFixed(1) + 'h') + '</span></div>'; }).join('') + '</div><p class="small mute">Counts time you are actively training. Each track holds roughly 25 hours of structured material, and the bots, puzzles and replays keep going after that.</p></div>' +
-        '<div style="margin-top:10px"><span class="eyebrow">Your levels</span><div class="stats">' + levelStats() + '</div></div>' +
-        '<p class="mute mono" style="font-size:10px;opacity:.6;margin-top:10px">screen ' + screen.width + '×' + screen.height + ' · view ' + innerWidth + '×' + innerHeight + (window.visualViewport ? ' · vv ' + Math.round(visualViewport.height) : '') + (navigator.standalone ? ' · app' : '') + '</p>' + '</details>' +
-        '<div class="row"><button class="btn sm ghost" id="sets">Settings</button><span class="small mute" id="cs">' + (cloudStatus === 'ok' ? 'Progress synced to your account' : cloudStatus === 'err' ? 'Saved on this device only' : 'Saved on this device') + '</span></div>' +
-        '<p class="small mute">Market questions are for learning, not investment advice. Practice charts use simulated prices.</p>';
-      $$('[data-go]', v).forEach(function (b) { b.onclick = function () { tab(b.dataset.go); }; });
-      $$('[data-wk]', v).forEach(function (b) { b.onclick = function () { focusCache[+b.dataset.wk].r.go(); }; });
-      $('#sets', v).onclick = settingsScreen; if ($('#rsc', v)) $('#rsc', v).onclick = backupScreen;
-      $('#qp', v).onclick = function () { if (QP.active && !QP.only) qpNext(); else quickPlay(); };
-      if ($('#edgechip', v)) $('#edgechip', v).onclick = function () { EG.screen(edgeCheck); };
-      if ($('#spx', v)) $('#spx', v).onclick = spxSheet;
-      if (typeof EG !== 'undefined' && !$('#modal').innerHTML && !EG.welcome(edgeCheck)) EG.monthlyOffer();
-      if ($('#path', v)) $('#path', v).onclick = RM.home;
-      if (QP.active) $('#qpstop', v).onclick = function () { qpStop(); home(); };
-      $$('[data-game]', v).forEach(function (b) { b.onclick = function () { ({ vocab: WZ.vocab, think: TH.quiz, books: WZ.library, wisdom: WZ.wisdomScreen, math: function () { MM.drill(); }, street: function () { ST.home(); }, thinkhome: TH.home, words: function () { GL.drill(); } })[b.dataset.game](); }; });
-      if ($('#qod', v).id === 'qod') $('#qod', v).onclick = function () { var m = $('#qodm', v); m.hidden = !m.hidden; };
+      var its = PC.items(), nx = PC.next(), done = its.filter(PC.isDone).length, left = its.filter(function (i) { return !PC.isDone(i); }).reduce(function (a, i) { return a + Math.max(1, Math.round(i.mins * (1 - Math.min(.9, i.n / i.target)))); }, 0), sk = streak(), x = PC.summary();
+      homeDay = dayKey(new Date());
+      v.innerHTML = '<div class="large"><div class="grow"><p class="foot" style="padding:0">' + new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) + '</p><h1>Today</h1></div>' + (sk >= 2 ? '<span class="streak">' + sk + ' days in a row</span>' : '') + '</div>' +
+        (nx ? '<section class="hero"><div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:14px">' + tile(nx.k) + '<div class="grow"><h2>' + esc(nx.label) + '</h2><p class="mute">' + esc(nx.why) + '</p></div></div>' +
+            '<button class="btn primary big" id="go">' + (nx.n || done ? 'Continue' : 'Start') + '</button><button class="btn ghost sm" id="swap">Pick something else for me</button></section>'
+          : '<section class="hero"><h2>Today’s plan is done</h2><p class="mute">' + x.answers + ' answers' + (x.right === null ? '' : ', ' + x.right + '% right') + ', ' + x.mins + ' minutes. ' + (x.tomorrow ? 'Tomorrow starts with ' + x.tomorrow + ' review' + (x.tomorrow === 1 ? '' : 's') + '.' : 'Tomorrow has the next step.') + '</p><button class="btn big" id="more">Keep going</button></section>') +
+        '<div><div class="ghrow"><h3 class="gh">Your plan</h3><span class="mute">' + (nx ? 'About ' + left + ' min left' : 'All done') + '</span></div><div class="group" id="plan">' + its.map(function (i, j) {
+            var d = PC.isDone(i); return '<button class="cell' + (d ? ' done' : '') + '" data-it="' + j + '"' + (d ? ' disabled' : '') + '><span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="grow"><span class="t">' + esc(i.label) + '</span></span><span class="end">' + (d ? 'Done' : i.mins + ' min') + '</span></button>';
+          }).join('') + '</div></div>' +
+        (progressScore(S) === 0 ? '<div class="group">' + cell('id="rsc"', 'cloud', 'Moving from another device?', 'Paste your backup code') + '</div>' : '') +
+        '<div><h3 class="gh">You</h3><div class="group">' + cell('id="pace"', 'pace', 'Progress', PC.minutes() + ' minutes a day, sized to your speed') +
+          (typeof RM !== 'undefined' ? cell('id="path"', 'path', 'Path to an edge', 'Every step in all four subjects') : '') +
+          (typeof EG !== 'undefined' ? cell('id="edgechip"', 'edge', 'Keep your edge', EG.chipText()) : '') + '</div></div>' +
+        gamesHTML() + quoteHTML() +
+        '<p class="foot" style="text-align:center"><span id="cs">' + (cloudStatus === 'ok' ? 'Progress synced to your account.' : saveFail ? 'This phone’s storage is full, so saving failed. Open Settings, Backups.' : 'Progress saves on this phone.') + '</span> Market questions are for learning, not investment advice.</p>';
+      $('#go', v).onclick = startToday; $('#more', v).onclick = function () { quickPlay(); };
+      $('#swap', v).onclick = function () { var a = PC.next(); if (PC.swap() === a) toast('That’s the last one for today'); redraw(); };
+      $$('[data-it]', v).forEach(function (b) { b.onclick = function () { QP.active = QP.today = true; QP.only = null; QP.n = 0; qpLaunch(planPick(its[+b.dataset.it])); }; });
+      $('#rsc', v).onclick = backupScreen; $('#pace', v).onclick = PC.screen; $('#path', v).onclick = RM.home; $('#edgechip', v).onclick = function () { EG.screen(edgeCheck); };
+      $$('[data-game]', v).forEach(function (b) { b.onclick = function () { ({ vocab: WZ.vocab, think: TH.quiz, books: WZ.library, wisdom: WZ.wisdomScreen, math: function () { MM.drill(); }, street: function () { ST.home(); }, words: function () { GL.drill(); }, mix: function () { quickPlay(); } })[b.dataset.game](); }; });
+      $('#qod', v).onclick = function () { var m = $('#qodm', v); m.hidden = !m.hidden; };
+      if (typeof EG !== 'undefined' && !$('#modal').innerHTML) EG.welcome(edgeCheck);
     });
   }
-  // ---------- the front: hero "cockpit" ----------
+  function redraw() { var y = $('#main').scrollTop; tab(curTab); $('#main').scrollTop = y; }
+  // ---------- the S&P 500 benchmark chart (Progress screen) ----------
   function sparkPath() {
     try {
       var px = (MKT_DATA.monthly.px.SPY || []).filter(function (x) { return x != null; }).slice(-48);
@@ -944,28 +1049,25 @@ var App = (function () {
       var pts = px.map(function (v, i) { return [(i / (n - 1) * 100).toFixed(2), (36 - (v - lo) / (hi - lo || 1) * 30).toFixed(2)]; });
       var line = 'M' + pts.map(function (p) { return p.join(','); }).join(' L');
       var chg = (px[n - 1] / px[0] - 1) * 100;
-      return '<div class="hband" id="spx" role="button" style="cursor:pointer"><div class="hcap mono"><span>S&amp;P 500 · last 4 years ⓘ</span><span class="' + (chg >= 0 ? 'up' : 'dn') + '">' + (chg >= 0 ? '+' : '') + chg.toFixed(0) + '%</span></div><svg class="hspark" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".28"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs><path d="' + line + ' L100,40 L0,40 Z" fill="url(#hg)"/><path d="' + line + '" fill="none" stroke="var(--accent)" stroke-width="1.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg></div>';
+      return '<div class="hband" id="spx" role="button" style="cursor:pointer"><div class="hcap mono"><span>S&amp;P 500 · last 4 years (tap to read)</span><span class="' + (chg >= 0 ? 'up' : 'dn') + '">' + (chg >= 0 ? '+' : '') + chg.toFixed(0) + '%</span></div><svg class="hspark" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".28"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs><path d="' + line + ' L100,40 L0,40 Z" fill="url(#hg)"/><path d="' + line + '" fill="none" stroke="var(--accent)" stroke-width="1.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg></div>';
     } catch (e) { return ''; }
   }
   // what the hero chart means, in plain words (tap the chart)
   function spxSheet() {
     var px = (MKT_DATA.monthly.px.SPY || []).filter(function (x) { return x != null; }).slice(-48), chg = Math.round((px[px.length - 1] / px[0] - 1) * 100), d = MKT_DATA.monthly.dates || [];
-    var sheet = modal('<div class="grab"></div><span class="eyebrow">The chart on Home</span><h2>S&amp;P 500, last 4 years</h2><p>The line is the price of the S&amp;P 500 (through SPY, the fund that tracks it), one point per month for the last 48 months. The ' + (chg >= 0 ? '+' : '') + chg + '% is how much it changed over those 4 years: $100 in it then would be about $' + (100 + chg) + ' now, before dividends.</p><p class="small mute">It’s there as your benchmark: the S&amp;P 500 is the market average that ToneBot and every trading idea you learn has to beat. The data refreshes every Sunday' + (d.length ? ' (latest month: ' + esc(String(d[d.length - 1])) + ')' : '') + '.</p><button class="btn primary" id="spok" style="width:100%">Got it</button>', true);
+    var sheet = modal('<div class="grab"></div><h2>S&amp;P 500, last 4 years</h2><p>The line is the price of the S&amp;P 500 (through SPY, the fund that tracks it), one point per month for the last 48 months. The ' + (chg >= 0 ? '+' : '') + chg + '% is how much it changed over those 4 years: $100 in it then would be about $' + (100 + chg) + ' now, before dividends.</p><p class="small mute">It’s there as your benchmark: the S&amp;P 500 is the market average that ToneBot and every trading idea you learn has to beat. The data refreshes every Sunday' + (d.length ? ' (latest month: ' + esc(String(d[d.length - 1])) + ')' : '') + '.</p><button class="btn primary" id="spok" style="width:100%">Got it</button>', true);
     $('#spok', sheet).onclick = closeModal;
   }
-  function dial(k, glyph, label, stat, pct, han) {
-    var R = 25, C = 2 * Math.PI * R, off = C * (1 - Math.max(0.02, Math.min(1, pct)));
-    return '<button class="dial" data-go="' + k + '" aria-label="' + label + ', ' + stat + '"><span class="ring"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="' + R + '" class="trk"/><circle cx="30" cy="30" r="' + R + '" class="val" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '"/></svg><span class="g' + (han ? ' han' : '') + '">' + glyph + '</span></span><span class="dl">' + label + '</span><span class="ds mono">' + stat + '</span></button>';
-  }
+  // quote of the day: a real, sourced line from sages.js, the same one all day
   function quoteHTML() {
-    if (typeof WZ === 'undefined' || !WZ.today) return '';
-    var q = WZ.today();
-    return '<button class="qod" id="qod" aria-label="Quote of the day, tap for its meaning"><span class="eyebrow">Quote of the day</span><span class="qq">“' + esc(q.q) + '”</span><span class="qm small" id="qodm" hidden>' + esc(q.m) + '</span><span class="qh small">Tap for the meaning</span></button>';
+    if (typeof SAGES === 'undefined') return '';
+    var d = new Date(), q = SAGES[Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) * 7 % SAGES.length];
+    return '<button class="qod" id="qod" aria-label="Quote of the day, tap for its meaning"><span class="qq">“' + esc(q[0]) + '”</span><span class="qh">' + esc(q[1]) + ', <cite>' + esc(q[3]) + '</cite></span><span class="qm" id="qodm" hidden>' + esc(q[5]) + '</span></button>';
   }
   // ---------- where you need work: your 3 weakest spots across everything, from what you've missed ----------
   // Each area's coach report already ranks its own weak spots (sev 0..1); this ranks them against each other, one per area.
   var FOCUS_NAME = { chess: 'Chess', xq: 'Xiangqi', poker: 'Poker', mkt: 'Markets', words: 'Words', duel: 'Word Duel', tb: 'ToneBot' }, focusCache = [];
-  function focusList() {
+  function focusList(max) {
     var all = [];
     function add(k, fn) { var items = []; try { items = fn() || []; } catch (e) {} items.forEach(function (r) { if (r && r.go && r.sev >= 0.2) all.push({ k: k, r: r }); }); }
     ['chess', 'xq', 'poker', 'mkt'].forEach(function (k) { if (mods[k] && mods[k].report) add(k, mods[k].report); });
@@ -976,56 +1078,28 @@ var App = (function () {
     if (typeof TB !== 'undefined' && TB.report) add('tb', TB.report);
     all.sort(function (a, b) { return b.r.sev - a.r.sev; });
     var seen = {}, out = [];
-    all.forEach(function (x) { if (!seen[x.k] && out.length < 3) { seen[x.k] = 1; out.push(x); } });
+    all.forEach(function (x) { if (!seen[x.k] && out.length < (max || 3)) { seen[x.k] = 1; out.push(x); } });
     return out;
   }
   function focusHTML() {
     focusCache = focusList();
-    return '<div class="panel"><span class="eyebrow">Where you need work</span>' +
-      (focusCache.length
-        ? '<p class="mute small">Your weakest spots right now, from what you’ve missed. Tap one to practice it.</p><div class="list" style="gap:6px">' + focusCache.map(function (x, i) {
-            return '<button class="item" data-wk="' + i + '" style="align-items:flex-start;padding:10px 12px"><span class="pill' + (i === 0 ? ' acc' : '') + '" style="min-width:78px;justify-content:center">' + (i + 1) + ' · ' + FOCUS_NAME[x.k] + '</span><span class="grow"><span class="s" style="display:block;color:var(--fg);font-size:14px">' + x.r.text + '</span><span class="s">' + esc(x.r.action) + ' ›</span></span></button>';
-          }).join('') + '</div>'
-        : '<p class="mute small">Nothing stands out yet. After a few dozen answers, your 3 weakest spots show up here with one tap to practice each.</p>') +
-      '</div>';
+    return '<div><h3 class="gh">Where you need work</h3><div class="group">' + (focusCache.length
+      ? focusCache.map(function (x, i) { return '<button class="cell" data-wk="' + i + '">' + tile(x.k === 'duel' ? 'words' : x.k === 'tb' ? 'mkt' : x.k) + '<span class="grow"><span class="t">' + FOCUS_NAME[x.k] + ': ' + esc(x.r.action) + '</span><span class="s wrapt">' + x.r.text + '</span></span>' + CHEV + '</button>'; }).join('')
+      : '<p class="cell mute">Nothing stands out yet. After a few dozen answers, your 3 weakest spots show up here.</p>') + '</div></div>';
   }
+  // levels, hours and the benchmark: on the Progress screen, below your pace
+  function statsHTML() {
+    return '<div><h3 class="gh">Levels</h3><div class="group" style="padding:14px 16px"><div class="stats">' + levelStats() + '</div></div></div>' +
+      '<div><h3 class="gh">Hours trained</h3><div class="group">' + [['mkt', 'Markets'], ['chess', 'Chess'], ['poker', 'Poker'], ['xq', 'Xiangqi']].map(function (t) { var h = hoursOf(t[0]); return '<div class="cell"><span style="width:72px">' + t[1] + '</span><div class="bar grow"><i style="width:' + Math.min(100, h / HOUR_GOAL * 100) + '%"></i></div><span class="end" style="width:52px;text-align:right">' + (h < 1 ? Math.round(h * 60) + ' min' : h.toFixed(1) + ' h') + '</span></div>'; }).join('') + '</div><p class="foot">Each bar fills at ' + HOUR_GOAL + ' hours, roughly what each subject’s lessons take.</p></div>' +
+      '<div class="group">' + sparkPath() + '</div>';
+  }
+  function wireStats(v) { $('#spx', v).onclick = spxSheet; $$('[data-wk]', v).forEach(function (b) { b.onclick = function () { focusCache[+b.dataset.wk].r.go(); }; }); }
   function gamesHTML() {
-    var due = 0, tier = 1, mast = 0, th = (S.think || { n: 0, ok: 0 });
-    try { due = WZ.dueCount(); var vs = WZ.vst(); tier = vs.tier || 1; mast = WZ.WORDS.filter(function (w) { return (vs.box[w[0]] || 0) >= 4; }).length; } catch (e) {}
-    var sg = { sub: 'Lines of life and game', badge: '' }; try { if (WZ.sageTotal) { sg.sub = WZ.sageCount() + ' of ' + WZ.sageTotal + ' quotes collected'; var sd = WZ.sageCount() ? WZ.sageDue() : 0; sg.badge = sd ? sd + ' to review' : ''; } } catch (e) {}
-    function g(key, glyph, name, sub, badge) { return '<button class="game" data-game="' + key + '" aria-label="' + name + ', ' + sub + '"><span class="gi" aria-hidden="true">' + glyph + '</span><span class="gt"><span class="gn">' + name + '</span><span class="gs">' + sub + '</span></span><span class="ge">' + (badge ? '<span class="gb">' + badge + '</span>' : '') + '<span class="gc" aria-hidden="true">›</span></span></button>'; }
-    return '<div class="games-h"><h3>Daily games</h3><span class="small mute">Quick rounds that sharpen everything else</span></div><div class="games">' +
-      g('vocab', 'Aa', 'Word Duel', 'Tier ' + tier + ' · ' + mast + ' mastered', due ? due + ' due' : '') +
-      (typeof GL !== 'undefined' ? g('words', 'Ab', 'Words to Know', GL.mastered() + ' of ' + GL.T.length + ' terms mastered', GL.dueCount() ? GL.dueCount() + ' to learn' : '') : '') +
-      g('think', '?!', 'Outside the Box', th.n ? th.ok + ' of ' + th.n + ' right' : '6 creative questions', '') +
-      (typeof MM !== 'undefined' ? g('math', '%', 'Quick Math', MM.summary(), '') : '') +
-      (typeof ST !== 'undefined' && ST.ALL.length ? g('street', '⚑&#xFE0E;', 'Street Smarts', ST.summary(), ST.due() ? ST.due() + ' to review' : '') : '') +
-      g('wisdom', '❝&#xFE0E;', 'Metaphor Match', sg.sub, sg.badge) +
-      g('books', '♫&#xFE0E;', 'Audiobooks', 'Listen while you train', '') +
-      '</div>';
-  }
-  function frontHTML(greet) {
-    var path = {}; try { RM.summary().forEach(function (r) { path[r.k] = r.pct; }); } catch (e) {}
-    var m = S.mkt || {}, today = Math.max(answersToday(), m.day === new Date().toDateString() ? (m.today || 0) : 0), goal = m.goal || 15, hrs = 0; try { hrs = App.totalHours(); } catch (e) {}
-    var elo = '—'; try { elo = CZ.estElo().elo; } catch (e) {}
-    var xel = 'Lv ' + ((S.xq && S.xq.level) || 1); try { if (XQ.estElo) xel = XQ.estElo().elo; } catch (e) {}
-    var sk = streak(), streakChip = '<span class="hchip">' + (sk >= 2 ? sk + '-day streak' : 'Day one') + '</span>';
-    return '<section class="hero">' +
-      '<div class="hrow"><span class="eyebrow">' + greet + ', Alain</span>' + streakChip + '</div>' +
-      '<h1 class="htitle">Train your <span>edge</span>.</h1>' +
-      '<p class="hsub mono">' + (today >= goal ? Math.min(today, 999) + ' answers today · goal hit · ' : today + '/' + goal + ' answers today · ') + (hrs < 1 ? Math.round(hrs * 60) + ' min' : hrs.toFixed(1) + ' h') + ' trained</p>' + (typeof EG !== 'undefined' ? EG.chipHTML() : '') + sparkPath() +
-      '<div class="dials">' +
-        dial('mkt', '↗', 'Markets', 'Lv ' + (m.level || 1), path.mkt || 0) +
-        dial('chess', '&#9822;&#xFE0E;', 'Chess', elo, path.chess || 0) +
-        dial('poker', '&#9824;&#xFE0E;', 'Poker', 'Lv ' + ((S.poker && S.poker.level) || 1), path.poker || 0) +
-        dial('xq', '炮', 'Xiangqi', xel, path.xq || 0, true) +
-      '</div>' +
-      '<p class="small mute" style="text-align:center;margin:-4px 0 0">Rings: how far along your path to an edge · numbers: rating or level</p>' +
-      '<button class="btn primary hqp" id="qp">' + (QP.active && !QP.only ? 'Resume quick play' : 'Quick play') + '<span>' + (QP.active && !QP.only ? 'Keeps rotating what you need most until you stop it' : 'The app picks what you need most and keeps rotating until you stop') + '</span></button>' +
-      '</section>';
-  }
-  function item(go, ic, t, s) {
-    return '<button class="item" data-go="' + go + '"><span style="font-family:' + (ic === '炮' ? 'var(--han)' : 'var(--chess)') + ';font-size:24px;width:28px;text-align:center">' + ic + '</span><span class="grow"><span class="t">' + t + '</span><br><span class="s">' + s + '</span></span><span class="end">›</span></button>';
+    var due = 0, gl = 0, sq = 0, st0 = 0; try { due = WZ.dueCount(); } catch (e) {} try { gl = GL.dueCount(); } catch (e) {} try { sq = WZ.sageCount() ? WZ.sageDue() : 0; } catch (e) {} try { st0 = ST.due(); } catch (e) {}
+    function g(key, k, name, n) { return '<button class="game" data-game="' + key + '">' + tile(k) + '<span class="gn">' + name + '</span><span class="gs">' + (n || '') + '</span></button>'; }
+    return '<div><h3 class="gh">Quick games</h3><div class="games">' +
+      g('vocab', 'words', 'Word Duel', due ? due + ' due' : '') + g('words', 'words', 'Words to Know', gl ? gl + ' to learn' : '') + g('math', 'math', 'Quick Math') + g('street', 'street', 'Street Smarts', st0 ? st0 + ' to review' : '') +
+      g('think', 'think', 'Outside the Box') + g('wisdom', 'quotes', 'Metaphor Match', sq ? sq + ' to review' : '') + g('books', 'books', 'Audiobooks') + g('mix', 'edge', 'Endless mix') + '</div></div>';
   }
 
   // ---------- engine bridge (web worker, sync fallback) ----------
@@ -1055,8 +1129,12 @@ var App = (function () {
     }).catch(function () { return syncEngine(m); });
   }
 
-  // Look: 'classic' (default) or 'future' (mission console, future.css). Saved with progress.
-  function applySkin() { var k = S && S.skin !== 'classic' ? 'future' : ''; /* Mission console is the default; Classic is one tap away */ if (k) document.documentElement.setAttribute('data-skin', k); else document.documentElement.removeAttribute('data-skin'); var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', k ? '#0a0f2e' : '#11141c'); }
+  // Look: the iPhone look is the default; Mission console (future.css) is one tap away in Settings. Saved with progress.
+  function applySkin() {
+    if (S.lookV !== 78) { S.lookV = 78; S.skin = 'app'; } // the look changed in v78: everyone starts on the new one, once
+    var k = S.skin === 'future'; if (k) document.documentElement.setAttribute('data-skin', 'future'); else document.documentElement.removeAttribute('data-skin');
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', k ? '#0a0f2e' : '#000000');
+  }
   function boot() {
     getWorker();
     setTimeout(cloudInit, 0);
@@ -1066,20 +1144,29 @@ var App = (function () {
     load();
     App.S = S;
     applySkin();
-    if (S.qpOn) { QP.active = true; QP.only = S.qpOnly || null; } // quick play was on when the app closed: Home offers Resume
-    $$('#tabs button').forEach(function (b) { b.onclick = function () { if (QP.active && QP.only && b.dataset.tab !== QP.only) playNowEnd(); tab(b.dataset.tab); }; });
+    S.qpOn = 0; S.qpOnly = null; // the plan remembers where you were, so nothing needs resuming
+    $$('#tabs button').forEach(function (b) { b.onclick = function () { if (QP.active && (QP.today || QP.only && b.dataset.tab !== QP.only)) endRun(); noSlide = true; tab(b.dataset.tab); noSlide = false; settle(); };  });
     setInterval(tick, 1000);
     setInterval(function () { if (cloudDoc) cloudPush(); }, 60000);
     setTimeout(ghCheckOnOpen, 2500);
     sessionNewDay(); setInterval(sessionNewDay, 60000);
-    document.addEventListener('visibilitychange', function () { lastTick = Date.now(); });
+    document.addEventListener('visibilitychange', function () {
+      lastTick = Date.now(); if (document.hidden) return; PC.mark();
+      if (curTab === 'home' && stack.length <= 1 && !$('#modal').innerHTML && homeDay !== dayKey(new Date())) tab('home'); // opened again on a new day: new plan
+    });
+    $('#main').addEventListener('scroll', function () { $('#top').classList.toggle('scrolled', this.scrollTop > 6); $('#top').classList.toggle('titled', this.scrollTop > 44); }, { passive: true });
+    // the keyboard is up: hide the tab bar, like an app does
+    document.addEventListener('focusin', function (e) { if (/^(TEXTAREA|INPUT)$/.test(e.target.tagName) && !/^(checkbox|radio|file|range)$/.test(e.target.type)) document.body.classList.add('typing'); });
+    document.addEventListener('focusout', function () { document.body.classList.remove('typing'); });
+    document.addEventListener('touchstart', function () {}, { passive: true }); // lets buttons show their pressed state on iPhone
+    swipeBack();
     var h = (location.hash || '').slice(1);
-    tab(mods[h] ? h : 'home');
+    tab(mods[h] ? h : 'home'); settle();
   }
 
   return {
     backupScreen: backupScreen, idkBtn: idkBtn, coachFor: coachFor, baselineSave: baselineSave, baselineReport: baselineReport, baselines: baselines, staircase: staircase, coachMove: coachMove, coachNote: coachNote, rating: rating, rate: rate, ratingInfo: ratingInfo, setRating: setRating, freshPick: freshPick, recentHas: recentHas, recentAdd: recentAdd, ghGetJSON: ghGetJSON, ghConnected: function () { return !!(GH.cfg && GH.cfg.token); }, readCode: readCode, makeCode: makeCode, snapshot: snapshot, validState: validState,
-    S: null, save: save, esc: esc, say: say, sayBtn: sayBtn, $: $, $$: $$, reg: reg, tab: tab, screen: screen, root: root, back: back,
+    fill: fill, tile: tile, weakSpots: function () { return focusList(9); }, weakHTML: focusHTML, statsHTML: statsHTML, wireStats: wireStats, baseline: function (k) { mods[k].baseline(); }, startToday: startToday, planReady: function () { return !!(QP.active && QP.today && PC.curDone()); }, S: null, save: save, esc: esc, say: say, sayBtn: sayBtn, $: $, $$: $$, reg: reg, tab: tab, screen: screen, root: root, back: back,
     modal: modal, closeModal: closeModal, coachHTML: coachHTML, checkpoint: checkpoint, elo: elo, boot: boot,
     st: function (name) { return App.S[name]; }, engine: engine, celebrate: celebrate, quickPlay: quickPlay, playNow: playNow, playNowBtn: playNowBtn, wirePlayNow: wirePlayNow, edgeCheck: edgeCheck, setSubj: setSubj, toast: toast, qpActive: function () { return QP.active; }, hoursOf: hoursOf, HOUR_GOAL: HOUR_GOAL, activeDays: function () { return Object.keys(S.dayLog || {}).length; }, addDays: addDays, dayKey: dayKey, streak: function () { return streak(); }, totalHours: function () { var h = S.hours || {}; return Object.keys(h).reduce(function (a, k) { return a + h[k]; }, 0) / 3600000; }, X: function () { return (typeof EXTRA !== 'undefined') ? EXTRA : {}; }
   };

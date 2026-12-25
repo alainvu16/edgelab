@@ -57,11 +57,12 @@ var EG = (function () {
   function ago(d) { return d < 1 ? 'today' : d < 2 ? 'yesterday' : Math.floor(d) + ' days ago'; }
   function color(v) { return v >= 75 ? 'var(--good)' : v >= 55 ? 'var(--accent)' : 'var(--bad)'; }
 
-  // one-line chip for the Home hero
-  function chipHTML() {
-    var o = overall(); if (o === null) return '';
+  // one line for the Home list
+  function chipText() {
+    if (monthlyDue()) return 'This month’s 20-question test is ready';
+    var o = overall(); if (o === null) return 'Shows how sharp you are, once you’ve answered a few';
     var worst = all().sort(function (a, b) { return a.now - b.now; })[0], fading = worst && worst.days > GRACE && worst.now < worst.peak - 4;
-    return '<button class="hchip" id="edgechip" style="margin-top:8px;cursor:pointer;display:inline-flex;align-self:flex-start;width:auto">Edge ' + o + (fading ? ' · ' + esc(worst.name) + ' fading' : '') + ' ›</button>';
+    return 'Sharpness ' + o + (fading ? ', ' + esc(worst.name) + ' is fading' : '');
   }
   // coming back after days away: offer an edge check once per return
   function welcome(start) {
@@ -192,14 +193,6 @@ var EG = (function () {
       $('#dn', v).onclick = function () { App.checkpoint(App.back); };
     });
   }
-  function monthlyOffer() {
-    var e = st(); if (!monthlyDue() || e.offered === monthKey()) return false;
-    e.offered = monthKey(); App.save();
-    var sheet = App.modal('<div class="grab"></div><span class="eyebrow">New month</span><h2>Monthly edge test</h2><p>20 timed questions across everything you’ve learned, about 8 minutes. You’ll see where you stand against last month.</p><div class="btns"><button class="btn" id="mtl">Later</button><button class="btn primary" id="mts">Take it</button></div>', false);
-    $('#mtl', sheet).onclick = function () { App.closeModal(); };
-    $('#mts', sheet).onclick = function () { App.closeModal(); monthlyTest(); };
-    return true;
-  }
   function testHistory() { var t = st().tests || {}; return Object.keys(t).sort().slice(-4).map(function (k) { return monthName(k) + ' ' + t[k].score + '%'; }).join(' · '); }
 
   function screen(start) {
@@ -220,5 +213,5 @@ var EG = (function () {
       $$('[data-ms]', v).forEach(function (b) { b.onclick = function () { mastery(b.dataset.ms); }; });
     });
   }
-  return { mastery: mastery, canMaster: canMaster, monthlyTest: monthlyTest, monthlyOffer: monthlyOffer, PROVIDERS: PROVIDERS, note: note, info: info, all: all, overall: overall, rank: rank, daysAway: daysAway, chipHTML: chipHTML, welcome: welcome, fullDay: fullDay, screen: screen, NAME: NAME, daysTrained: daysTrained };
+  return { mastery: mastery, canMaster: canMaster, monthlyTest: monthlyTest, PROVIDERS: PROVIDERS, note: note, info: info, all: all, overall: overall, rank: rank, daysAway: daysAway, chipText: chipText, welcome: welcome, fullDay: fullDay, screen: screen, NAME: NAME, daysTrained: daysTrained };
 })();

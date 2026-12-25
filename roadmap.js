@@ -18,10 +18,10 @@ var RM = (function () {
     mkt: { name: 'Trading', edge: 'A trading edge is a set of rules with positive expectancy that you can follow without flinching: tested on real data, sized so no single loss hurts, and run long enough for the math to show. Most people never get there because they skip the boring parts: risk, testing, and journaling.',
       stages: [
         { t: 'Market basics', why: 'How orders, prices and risk work. Without these, every later lesson leaks money.', steps: [
-          { label: 'Reach Markets level 3', p: function () { return frac((S().mkt.level || 1) - 1, 2); }, go: function () { MK.learn(); } },
-          { label: 'Risk skill 2.5+ (position sizing, drawdowns)', p: function () { return frac((S().mkt.topic || {}).Risk - 1, 1.5); }, go: function () { MK.learn(); } },
-          { label: 'Orders and basics skill 2.5+', p: function () { var t = S().mkt.topic || {}; return (frac((t.Orders || 1) - 1, 1.5) + frac((t.Basics || 1) - 1, 1.5)) / 2; }, go: function () { MK.learn(); } },
-          { label: 'Charts skill 2.5+ (trend, support, volume)', p: function () { return frac(((S().mkt.topic || {}).Charts || 1) - 1, 1.5); }, go: function () { MK.learn(); } },
+          { label: 'Reach Markets level 3', p: function () { return frac((S().mkt.level || 1) - 1, 2); }, quiz: 1, go: function () { MK.learn(); } },
+          { label: 'Risk skill 2.5+ (position sizing, drawdowns)', p: function () { return frac((S().mkt.topic || {}).Risk - 1, 1.5); }, quiz: 1, go: function () { MK.learn(); } },
+          { label: 'Orders and basics skill 2.5+', p: function () { var t = S().mkt.topic || {}; return (frac((t.Orders || 1) - 1, 1.5) + frac((t.Basics || 1) - 1, 1.5)) / 2; }, quiz: 1, go: function () { MK.learn(); } },
+          { label: 'Charts skill 2.5+ (trend, support, volume)', p: function () { return frac(((S().mkt.topic || {}).Charts || 1) - 1, 1.5); }, quiz: 1, go: function () { MK.learn(); } },
           tbStep('ToneBot course: The stock market', 'The stock market', 'Stocks, ETFs, sectors and indexes — the things the bot trades.')
         ] },
         { t: 'How markets move', why: 'What forces what: rates, the dollar, oil, fear and earnings. This is reading the tape.', steps: [
@@ -36,7 +36,7 @@ var RM = (function () {
           { label: 'Strategy lab: all 9 strategies checked', p: function () { return frac(cnt(((S().mkt.tp) || {}).strat), 9); }, go: function () { TP.strategies(); } },
           { label: 'Rotation Replay level 3', p: function () { return frac((((S().mkt.mo) || {}).lv || 1) - 1, 2); }, go: function () { MO.replay(); } },
           tbSchool(),
-          { label: 'Momentum & Systems skill 3.5+', p: function () { var t = S().mkt.topic || {}; return (frac((t.Momentum || 1) - 1, 2.5) + frac((t['Systems & backtesting'] || 1) - 1, 2.5)) / 2; }, go: function () { MK.learn(); } },
+          { label: 'Momentum & Systems skill 3.5+', p: function () { var t = S().mkt.topic || {}; return (frac((t.Momentum || 1) - 1, 2.5) + frac((t['Systems & backtesting'] || 1) - 1, 2.5)) / 2; }, quiz: 1, go: function () { MK.learn(); } },
           { label: 'Chart practice: net positive over 20 charts', p: function () { var m = S().mkt; return m.simN >= 20 && m.simR > 0 ? 1 : frac(m.simN, 20) * 0.9; }, go: function () { MK.sim(); } }
         ] },
         { t: 'Build your edge', why: 'Write your rules, paper trade them for 12 weeks, compare with the backtest, then go small with real money only if they hold.', steps: [
@@ -158,6 +158,8 @@ var RM = (function () {
   }
   // Oct 17 ('mixed like a salad, but in order'): stages stay in order; inside the current stage, rotate among its next open steps
   function nextStep(k) { if (!TRACKS[k]) return null; var st = trackStats(k), cur = st.done ? [] : TRACKS[k].stages[st.stage].steps.filter(function (s) { return s.go && s._p < 1; }), open = cur.length ? cur : st.next.filter(function (s) { return s.go; }); return open.length ? (TRACKS[k].ordered ? open[0] : open[Math.floor(Math.random() * open.length)]) : null; }
+  // every open step in the stage you're on, in order (the daily plan in pace.js picks from these)
+  function steps(k) { if (!TRACKS[k]) return []; var st = trackStats(k); if (st.done) return []; var g = TRACKS[k].stages[st.stage]; return g.steps.filter(function (s) { return s.go && s._p < 1; }).map(function (s) { return { label: s.label, why: s.why, stage: g.t, quiz: s.quiz, go: s.go }; }); }
   var ORDER = ['mkt', 'chess', 'poker', 'xq'];
   function card(k) {
     var tr = TRACKS[k], st = trackStats(k), e = eta(st);
@@ -199,5 +201,5 @@ var RM = (function () {
     });
   }
   function summary() { return ORDER.map(function (k) { var st = trackStats(k); return { k: k, name: TRACKS[k].name, stage: st.stage, done: st.done, stageName: TRACKS[k].stages[st.stage].t, pct: st.pct }; }); }
-  return { home: home, track: track, nextStep: nextStep, summary: summary, system: system };
+  return { home: home, track: track, nextStep: nextStep, steps: steps, summary: summary, system: system };
 })();
