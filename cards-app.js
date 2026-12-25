@@ -137,11 +137,7 @@ var CG = (function () {
     return { G: G, r: null };
   }
   function playQ(T, id, x) {
-    var G = x.G, res = null, a = null, idea = id; return { id: id, show: function () { return '<h2 class="ctq">' + (G.ph === 'pass' ? 'Which three cards do you pass ' + ['', 'left', 'across', 'right'][G.dir] + '?' : G.ph === 'swap' ? 'You’re ' + (G.was[0] === ME ? 'the richest' : 'second') + '. Which ' + (DH.owed(G, ME) === 1 ? 'card goes' : 'two go') + ' back?' : T.ask(G, id)) + '</h2>' + (G.ph === 'play' ? seats(T, G) + T.table(G) : '') + (res ? handHTML(G, { best: res.credit === 1 ? T.cards(a) : T.cards(res.best), mine: T.cards(a) }) : ''); }, ask: function (v, done) {
-      var d = $$('.gpq', v)[1], half = false; function go(y) { a = y; res = judge(T, G, y, x.r, 80); var c = half ? Math.min(.5, res.credit) : res.credit; done(c, T.L.verdict(idea, c, res.credit === 1 ? (half ? 'Right, for half credit' : 'Right') : res.credit ? 'Close, but there was better' : MISS[G.ph === 'play' ? '' : res.id] || 'There was better', res.why, true)); }
-      choose(d, T, G, null, go); var b = document.createElement('button'); b.className = 'btn ghost sm'; b.id = 'cgstuck'; b.textContent = 'I’m stuck: show choices (half credit)'; v.appendChild(b);
-      b.onclick = function () { half = true; b.remove(); var r = x.r || (x.r = CS.price(T.M.E, G, ME, T.acts(G), 80, 400)), o = CS.shuffle([r[0]].concat(CS.shuffle(r.slice(1)).slice(0, 2))); d.innerHTML = handHTML(G, {}) + '<div class="ctopts">' + o.map(function (y, i) { return '<button class="btn" data-n="' + i + '">' + (y.a.pass === 1 ? 'Pass' : names(T.cards(y.a))) + '</button>'; }).join('') + '</div>'; $$('[data-n]', d).forEach(function (e) { e.onclick = function () { go(o[+e.dataset.n].a); }; }); };
-    } };
+    var G = x.G; x.q = G.ph === 'pass' ? 'Which three cards do you pass ' + ['', 'left', 'across', 'right'][G.dir] + '?' : G.ph === 'swap' ? 'You’re ' + (G.was[0] === ME ? 'the richest' : 'second') + '. Which ' + (DH.owed(G, ME) === 1 ? 'card goes' : 'two go') + ' back?' : T.ask(G, id); return GT.spot(T, id, x);
   }
   function bidQ(id, aim) {
     var G, x, n = 0; do { G = deal(SP); G.cur = 0; G.dealer = 3; x = TK.bidFor(G, ME, 40); } while (n++ < 300 && (id === 'nil' ? (n % 2 ? x.nil < .6 : x.nil < .25 || x.nil > .5 || x.mean > 2.6) : x.go || x.nil > .4)); var res = null;
@@ -165,49 +161,30 @@ var CG = (function () {
   function gameOK(T, G) { // the right shape, every card there exactly once, and it can be played to the end
     try {
       var n = T === DHG ? 53 : 52, all = [].concat(G.h[0], G.h[1], G.h[2], G.h[3], G.out), seen = {}; if (G.g !== T.g || G.h.length !== 4 || !cardsOK(all) || all.length !== n || all.some(function (c) { return c >= n || seen[c] || !(seen[c] = 1); })) return false;
-      if (!int(G.cur, 0, 3) || !Array.isArray(G.lv) || G.lv.length !== 4 || !G.lv.every(function (x) { return int(x, 0, 8); }) || !Array.isArray(G.score) || !G.score.every(isFinite) || !Array.isArray(G.miss) || !Array.isArray(G.dec) || !int(G.hand, 1, 99) || (T === DHG ? ['play', 'swap', 'done'] : ['bid', 'pass', 'play', 'done']).indexOf(G.ph) < 0) return false; if (G.ph === 'done') return !!G.gain && G.win === -1;
+      if (!int(G.cur, 0, 3) || !Array.isArray(G.lv) || G.lv.length !== 4 || !G.lv.every(function (x) { return int(x, 0, 8); }) || !Array.isArray(G.score) || !G.score.every(isFinite) || !int(G.hand, 1, 99) || (T === DHG ? ['play', 'swap', 'done'] : ['bid', 'pass', 'play', 'done']).indexOf(G.ph) < 0) return false; if (G.ph === 'done') return !!G.gain && G.win === -1;
       if (T !== DHG && (!Array.isArray(G.t) || G.t.length > 3 || !Array.isArray(G.won) || !Array.isArray(G.no) || !Array.isArray(G.bid) || !Array.isArray(G.bags))) return false; if (G.ph === 'play' && !G.h[G.cur].length) return false; var X = T.M.E.copy(G); X.lv = G.lv; T.M.E.run(X); return X.ph === 'done';
     } catch (e) { return false; }
   }
-  [SP, HT, DHG].forEach(function (T) {
-    T.L = GP.make({ key: T.key, name: T.name, icon: T.icon, group: 'Cards', ideas: T.ideas, play: function (r) { play(T, r); }, playText: T.playText, openText: 'Finish your game', waiting: 'A game is waiting for you', tag: T.tag, open: function () { return !!T.L.st().game; }, intro: T.intro, rules: T.rules, extra: T.extra,
-      foot: 'The coach can’t see the other hands either. It deals the hidden cards out many ways and compares what happens.',
-      fix: function (b) { b.lv = typeof b.lv === 'number' && b.lv >= 1 && b.lv <= 8 ? b.lv : 2; b.hands = int(b.hands, 0, 1e7) ? b.hands : 0; b.games = int(b.games, 0, 1e6) ? b.games : 0; b.wins = int(b.wins, 0, b.games) ? b.wins : 0; if (T === DHG) { var o = GP.isObj(b.off) ? b.off : {}; b.off = {}; Object.keys(SW).forEach(function (k) { if (o[k]) b.off[k] = 1; }); } if (b.game && !gameOK(T, b.game)) b.game = null; },
-      rows: function (b, row) { return row('Matches won', b.wins + ' of ' + b.games) + row('Bots play at level', Math.floor(b.lv) + ' of 8'); }, spot: function (id, aim) { return spot(T, id, aim); } });
-  });
-
-  // ---------- a match ----------
-  function play(T, replace) {
-    var b = st(T), G = b.game, said = '', note = null, timer = null, hold = false, fast = false, moved = null; if (!G) { G = fresh(); b.game = G; App.save(); }
-    function lv() { return Math.max(1, Math.min(8, Math.floor(b.lv) + (Math.random() < b.lv % 1 ? 1 : 0))); }
-    function fresh() { var x = T.M.create(T.g, { lv: [8, lv(), lv(), lv()], on: T === DHG ? onNow() : null }); x.miss = []; x.dec = [0, 0]; return x; }
-    App.screen(T.name, function draw(v) { paint(v); }, { replace: replace, full: true });
-    function live(v) { return document.contains(v) && st(T).game === G; }
-    function mark(j, right) { if (j.trivial) return; T.L.grade(j.id, j.credit); G.dec[1]++; G.dec[0] += j.credit; note = { c: j.credit, id: j.id, t: j.credit === 1 ? right : j.credit ? 'Close, but there was better' : MISS[G.ph === 'play' ? '' : j.id] || 'There was better', why: j.why }; if (!j.credit && G.miss.length < 20) G.miss.push({ g: j.gap || 0, t: j.why }); }
-    function tell(p, a) { return T.who[p] + (a.pass === 1 ? ' passed' : ' played ' + names(T.cards(a))); }
-    function act(a, v) { var p = G.cur, w = G.ph; T.M.apply(G, a); after(v, w === 'play' ? tell(p, a) : ''); }
-    function after(v, t) { if (t) said = t; if (T !== DHG && G.last && !G.t.length && G.out.length && G.out.length % 4 === 0) { hold = true; said = T.who[G.last.w] + ' took the trick'; } if (G.ph === 'done') over(); if (T.mine(G) || G.ph === 'done') App.save(); paint(v); }
-    function over() { var up = T.level(G) * (b.hands < 8 ? 2 : 1), was = Math.floor(b.lv); b.hands++; b.lv = Math.max(1, Math.min(8, b.lv + up)); moved = Math.floor(b.lv) - was; if (G.win >= 0) { b.games++; if (G.win === 0) { b.wins++; App.celebrate('win'); } b.game = null; } hold = false; }
-    function bots(v) { // one at a time, slow enough to follow. Tap the line to speed up
-      clearTimeout(timer); var out = T === DHG && !G.h[ME].length; timer = setTimeout(function () { if (!document.contains(v)) return; if (hold) { hold = false; return paint(v); } if (!live(v) || T.mine(G) || G.ph === 'done') return; var p = G.cur, w = G.ph, n = G.out.length; T.M.step(G, 220); after(v, w === 'play' ? (G.out.length > n ? tell(p, T === DHG ? { cs: G.out.slice(n) } : G.out[n]) : tell(p, { pass: 1 })) : w === 'bid' ? T.who[p] + ' bid ' + (G.bid[p] || 'nil') : ''); }, fast || out ? 60 : hold ? 1100 : 600);
-    }
-    function paint(v) {
-      if (!document.contains(v)) return; if (G.ph === 'done') return end(v); var mine = !hold && T.mine(G), ph = G.ph, got = '';
-      if (mine) fast = false; if (mine && ph === 'play') { var from = T === DHG ? G.sent.filter(function (x) { return x && x.to === ME; })[0] : G.dir && G.sent[(4 - G.dir) % 4], first = T === DHG ? G.h[0].length + (G.out.length ? 0 : 0) && !G.out.length : G.out.length < 4; if (from && first) got = 'You were given ' + names(from.cs || from) + '. '; }
-      var line = ph === 'bid' ? (mine ? 'How many tricks will you take?' : said || 'Bidding') : ph === 'pass' ? 'Pass three cards' : ph === 'swap' ? (mine ? 'You were paid ' + names(paid()) + '. Give ' + (DH.owed(G, ME) === 1 ? 'one card' : 'two cards') + ' back' : 'The poor pay the rich') : mine ? got + (!said || got ? 'Your turn' : said) : said || '&nbsp;';
-      v.innerHTML = seats(T, G) + (ph === 'play' ? T.table(G, hold) : '') + '<button class="ctline" id="cgl"><span>' + line + '</span>' + (note ? '<span class="' + (note.c === 1 ? 'ok' : note.c ? 'mid' : 'no') + '">' + note.t + '. <u>Why?</u></span>' : '') + '</button><div class="ctact"></div>';
-      $('#cgl', v).onclick = function () { if (note) GP.sheet(note.t, '<p>' + note.why + '</p>' + T.L.rule(note.id) + T.L.life(note.id)); else if (!mine) { fast = true; bots(v); } }; var d = $('.ctact', v);
-      if (!mine) { d.innerHTML = handHTML(G, {}); return bots(v); }
-      if (ph === 'bid') return bidPad(d, G, function (n) { note = null; mark(judgeBid(G, n), 'Good bid'); act({ bid: n }, v); });
-      choose(d, T, G, null, function (a) { note = null; if (ph !== 'play' || T.acts(G).length > 1) mark(judge(T, G, a), ph === 'pass' ? 'Good pass' : ph === 'swap' ? 'Good choice' : a.pass === 1 ? 'Good pass' : 'Good card'); act(a, v); });
-    }
-    function paid() { return G.sent.filter(function (x) { return x && x.to === ME; })[0].cs; }
-    function end(v) {
-      clearTimeout(timer); var r = T.result(G), won = G.win === 0, m = G.miss.slice().sort(function (x, y) { return y.g - x.g; }).slice(0, 2), q = G.dec[1] ? G.dec[0] / G.dec[1] : null, l = Math.floor(b.lv);
-      v.innerHTML = '<div class="hsline"><span class="v">' + (G.win >= 0 ? T.end(G) : r[0]) + '</span><span class="k">' + r[1] + (moved > 0 ? ' The bots move up to level ' + l + '.' : moved < 0 ? ' The bots ease off to level ' + l + '.' : '') + '</span></div><div class="group">' + (q === null ? '' : row('Your choices', GP.pc(q) + ' right')) + r[2].map(function (x) { return row(x[0], x[1]); }).join('') + '</div>' + (m.length ? '<div><h3 class="gh">What to fix</h3><div class="group">' + m.map(function (x) { return '<p class="cell"><span>' + App.esc(x.t) + '</span></p>'; }).join('') + '</div></div>' : '') + '<button class="btn primary big" id="cgnext">' + (G.win >= 0 ? 'New match' : 'Next hand') + '</button><button class="btn big" id="cgprac">Practice 10 spots</button>';
-      $('#cgnext', v).onclick = function () { App.checkpoint(function () { if (G.win >= 0) return play(T, true); T.M.start(G); G.miss = []; G.dec = [0, 0]; G.lv = [8, lv(), lv(), lv()]; said = ''; note = null; moved = null; App.save(); paint(v); }); }; $('#cgprac', v).onclick = function () { T.L.practice(true); };
-    }
-    function row(k, x) { return '<div class="cell"><span class="grow">' + k + '</span><span class="end">' + x + '</span></div>'; }
+  // the match itself, take-backs, replays and the end screen are in gametable.js. This is what it needs to know about cards
+  function paid(G) { return G.sent.filter(function (x) { return x && x.to === ME; })[0].cs; }
+  function gift(G) { var from = G.dir ? G.sent[(4 - G.dir) % 4] : G.g === 'daihinmin' && (G.sent.filter(function (x) { return x && x.to === ME; })[0] || {}).cs; return from && G.out.length < 4 ? 'You were given ' + names(from) + '. ' : ''; }
+  function did(T, G, f) { // make a move, and say it in one line
+    var p = G.cur, w = G.ph, n = G.out.length; f(); if (w === 'bid') return T.who[p] + ' bid ' + (G.bid[p] || 'nil'); if (w !== 'play') return ''; if (full(T, G)) return T.who[G.last.w] + ' took the trick'; return T.who[p] + (G.out.length > n ? ' played ' + names(G.out.slice(n)) : ' passed');
   }
+  function full(T, G) { return T !== DHG && !!G.last && !G.t.length && G.out.length > 0 && G.out.length % 4 === 0; } // a trick was just finished
+  [SP, HT, DHG].forEach(function (T) {
+    var end = T.end, result = T.result, good = { pass: 'Good pass', swap: 'Good choice' }; Object.assign(T, { group: 'Cards', more: 'Next hand', foot: 'The coach can’t see the other hands either. It deals the hidden cards out many ways and compares what happens.',
+      fix: function (b) { if (T !== DHG) return; var o = GP.isObj(b.off) ? b.off : {}; b.off = {}; Object.keys(SW).forEach(function (k) { if (o[k]) b.off[k] = 1; }); },
+      create: function (lv) { return T.M.create(T.g, { lv: [8, lv(), lv(), lv()], on: T === DHG ? onNow() : null }); }, next: function (G, lv) { T.M.start(G); G.lv = [8, lv(), lv(), lv()]; }, ok: function (G) { return gameOK(T, G); }, done: function (G) { return G.ph === 'done'; }, win: function (G) { return G.win; },
+      view: function (G, o) { return (G.ph === 'play' || !o.quiz ? seats(T, G) : '') + (G.ph === 'play' || o.hold ? T.table(G, o.hold) : '') + (o.res && G.ph !== 'bid' ? handHTML(G, { best: o.res.j.credit === 1 ? T.cards(o.res.a) : T.cards(o.res.j.best), mine: T.cards(o.res.a) }) : o.res ? handHTML(G, {}) : ''); },
+      choose: function (d, G, go) { if (G.ph === 'bid') bidPad(d, G, function (n) { go({ bid: n }); }); else choose(d, T, G, null, go); }, idle: function (G) { return handHTML(G, {}); },
+      coach: function (G, a, r) { if (G.ph === 'bid') { var j = judgeBid(G, a.bid); j.good = 'Good bid'; j.no = MISS[j.id]; return j; } if (G.ph === 'play' && T.acts(G).length < 2) return null; j = judge(T, G, a, r); j.good = good[G.ph] || (a.pass === 1 ? 'Good pass' : 'Good card'); if (G.ph !== 'play') j.no = MISS[G.ph]; return j; },
+      apply: function (G, a) { return did(T, G, function () { T.M.apply(G, a); }); }, bot: function (G) { return did(T, G, function () { T.M.step(G, 220); }); }, pace: function (G) { return T === DHG && !G.h[ME].length ? 60 : 600; }, hold: function (G) { return full(T, G) ? 1100 : 0; },
+      line: function (G, said) { if (G.ph === 'bid') return 'How many tricks will you take?'; if (G.ph === 'pass') return 'Pass three cards'; if (G.ph === 'swap') return 'You were paid ' + names(paid(G)) + '. Give ' + (DH.owed(G, ME) === 1 ? 'one card' : 'two cards') + ' back'; var g = gift(G); return g + (!said || g ? 'Your turn' : said); },
+      result: function (G) { var r = result(G); return [G.win >= 0 ? end(G) : r[0], r[1], r[2]]; },
+      lazy: function (G) { return G.ph !== 'bid'; }, opts: function (G, x) { var r = x.r || (x.r = CS.price(T.M.E, G, ME, T.acts(G), 80, 400)); return CS.shuffle([r[0]].concat(CS.shuffle(r.slice(1)).slice(0, 2))).map(function (y) { return { a: y.a, t: y.a.pass === 1 ? 'Pass' : names(T.cards(y.a)) }; }); },
+      spot: function (id, aim) { return spot(T, id, aim); } }); GT.game(T);
+  });
+  function play(T, replace) { GT.play(T, replace); }
   return { T: { spades: SP, hearts: HT, daihinmin: DHG }, play: play, face: face, names: names, spot: spot, judge: judge, judgeBid: judgeBid, gameOK: gameOK, st: st, nm: nm };
 })();

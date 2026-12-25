@@ -388,7 +388,7 @@ var App = (function () {
     opts = opts || {};
     if (opts.replace) stack.pop();
     var top = stack[stack.length - 1]; if (top) top.y = $('#main').scrollTop; if (stack.length === 1) rootY = top.y;
-    stack.push({ title: title, fn: fn, full: !!opts.full, under: !top ? (UNDER[curTab] ? gamesShot : null) : QP.today && stack.length === 1 && homeShot ? homeShot : ghost() });
+    stack.push({ title: title, fn: fn, full: !!opts.full, info: opts.info, under: !top ? (UNDER[curTab] ? gamesShot : null) : QP.today && stack.length === 1 && homeShot ? homeShot : ghost() });
     draw();
   }
   var backTap = false; // true only when the person taps the back arrow or swipes (activities also call back() when a round ends)
@@ -469,13 +469,13 @@ var App = (function () {
   function goBack() { if (stack.length === 1 && UNDER[curTab]) { if (QP.active) endRun(); return tab(UNDER[curTab]); } backTap = true; try { back(); } finally { backTap = false; } }
 
   function header(title, canBack) {
-    var h = $('#top'), up = !canBack && !!UNDER[curTab], run = QP.active && canBack, on = S.session && S.session.active;
+    var h = $('#top'), info = canBack && (stack[stack.length - 1] || {}).info, up = !canBack && !!UNDER[curTab], run = QP.active && canBack, on = S.session && S.session.active;
     h.innerHTML = '<div class="hl">' + (canBack || up ? '<button class="back" aria-label="Back" id="bk"><svg viewBox="0 0 12 21" width="12" height="21" aria-hidden="true"><path d="M10.5 1.5 1.5 10.5l9 9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '') + '</div>' +
-      '<div class="crumb">' + esc(title === 'Home' ? 'Today' : title) + '</div><div class="hr">' +
+      '<div class="crumb">' + esc(title === 'Home' ? 'Today' : title) + '</div><div class="hr">' + (info ? '<button class="hbtn" id="ginfo" aria-label="Progress and rules"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5.4M12 7.4v.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>' : '') +
       (run ? '<button class="hbtn" id="qpn">Switch</button>' : on ? '<button class="timer" id="tm" aria-label="Session timer"></button>' : canBack && typeof PC !== 'undefined' && PC.over() ? '<button class="timer low" id="lim" aria-label="Past your daily limit">' + Math.floor(PC.used()) + ' min</button>' : !canBack && !up ? '<button class="hbtn" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#i-gear"/></svg></button>' : '') + '</div>' +
       (run && QP.today ? '<div class="planbar" role="img" aria-label="Today’s plan">' + PC.items().map(function (i) { var d = PC.isDone(i); return '<i><b style="width:' + (d ? 100 : Math.min(95, Math.round(i.n / i.target * 100))) + '%"></b></i>'; }).join('') + '</div>' + HS.barHTML(PC.cur()) : '');
     if (run) $('#qpn').onclick = switchSheet;
-    if (canBack || up) $('#bk').onclick = goBack;
+    if (canBack || up) $('#bk').onclick = goBack; if (info) $('#ginfo').onclick = function () { info(); };
     if ($('#gear').id) $('#gear').onclick = settingsScreen;
     if ($('#tm').id) $('#tm').onclick = sessionSheet;
     if ($('#lim').id) $('#lim').onclick = function () { limitSheet(); };

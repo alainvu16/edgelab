@@ -76,6 +76,7 @@ var BJ = (function () {
   var int = GP.int, isObj = GP.isObj;
   function cardsOK(a, n) { return Array.isArray(a) && a.length >= n && a.length < 22 && a.every(function (c) { return int(c, 0, 51); }); }
   function handOK(h) { return isObj(h) && int(h.bet, 0, 1e9) && cardsOK(h.d, 2) && Array.isArray(h.p) && h.p.length > 0 && h.p.length < 5 && int(h.i, 0, h.p.length - 1) && h.p.every(function (x) { return isObj(x) && cardsOK(x.c, 1) && int(x.x, 1, 2); }) && Array.isArray(h.bad) && h.bad.every(isObj) && int(h.n, 0, 99); }
+  var RULES = ['Get closer to 21 than the dealer without going over. Going over is a bust, and you lose at once.', 'Face cards count 10. An ace counts 11, or 1 when 11 would bust you. While it still counts 11, the hand is called soft.', 'Hit takes a card, stand stops. Double takes exactly one card for twice the bet. Split turns a pair into two hands, each with its own bet.', 'The dealer has no choices: draws to 16, stops at 17.', 'An ace with a 10 on the deal is blackjack. It pays 3 to 2. At a table that pays 6 to 5, walk away: it costs about 1.4% more.', 'There’s no insurance here. It pays 2 to 1 and hits 4 times in 13, so it loses about 8% of whatever you put on it.'];
   var L = GP.make({ key: 'bj', name: 'Blackjack', icon: 'cards', group: 'Cards', ideas: IDEAS, play: play, playText: 'Play the dealer', openText: 'Finish your hand', waiting: 'A hand is waiting for you', tag: 'The dealer is patient', open: function () { return !!st().hand; },
     intro: 'A quick game against a dealer who never bluffs, never tires and never thinks. All the skill is in your choices, and the coach prices each one.',
     fix: function (b) { // cost: what each of your last 100 hands gave away, per $1 bet. bet: 0 none, 1 to 3 small to reckless. hand: one left open
@@ -83,12 +84,15 @@ var BJ = (function () {
     },
     rows: function (b, row) { var c = b.cost; return row('Mistakes cost you, per $100', c.length ? '$' + (c.reduce(function (a, x) { return a + x; }, 0) / c.length * 100).toFixed(2) : 'Play to find out') + row('Hands played', b.hands); },
     spot: function (id, aim) {
-      var x = spot(id, aim); return { id: id, show: function () { return tableHTML([x.up, 0], true, [{ c: x.cs }], -1); }, ask: function (v, done) {
+      return handQ(spot(id, aim), id); },
+    sane: function (x) { return cardsOK(x.cs, 2) && int(x.up, 0, 51) && isObj(x.can) && total(x.cs).t < 21; }, again: function (x, id) { return handQ(x, id); },
+    rules: RULES
+  }), st = L.st, rate = L.rate, grade = L.grade;
+  function handQ(x, id) { // one hand, one choice: a new one for practice, or one you got wrong
+      return { id: id, show: function () { return tableHTML([x.up, 0], true, [{ c: x.cs }], -1); }, ask: function (v, done) {
         var d = $$('.gpq', v)[1]; d.innerHTML = btnsHTML(x.can); wire(v, x.cs, val(x.up), x.can, function (did, stuck) { var j = judge(x.cs, val(x.up), x.can, did, stuck, true); done(j.credit, verdictHTML(j, true)); });
       } };
-    },
-    rules: ['Get closer to 21 than the dealer without going over. Going over is a bust, and you lose at once.', 'Face cards count 10. An ace counts 11, or 1 when 11 would bust you. While it still counts 11, the hand is called soft.', 'Hit takes a card, stand stops. Double takes exactly one card for twice the bet. Split turns a pair into two hands, each with its own bet.', 'The dealer has no choices: draws to 16, stops at 17.', 'An ace with a 10 on the deal is blackjack. It pays 3 to 2. At a table that pays 6 to 5, walk away: it costs about 1.4% more.', 'There’s no insurance here. It pays 2 to 1 and hits 4 times in 13, so it loses about 8% of whatever you put on it.']
-  }), st = L.st, rate = L.rate, grade = L.grade;
+  }
 
   // ---------- saying it in words ----------
   var DO = { S: 'Stand', H: 'Hit', D: 'Double', P: 'Split' }, DID = { S: 'stood', H: 'hit', D: 'doubled', P: 'split' }, DOING = { S: 'standing', H: 'hitting', D: 'doubling', P: 'splitting' };
@@ -201,21 +205,22 @@ var BJ = (function () {
     return { r: r, units: units, net: net, say: broke ? 'You’re out of money. The House stakes you again, and will mention it.' : line(k) };
   }
   function play(replace) {
-    var h = st().hand, res = null, note = null;
+    var h = st().hand, res = null, note = null, missed = []; if (!h && st().hands) h = begin(st().bet); // straight to the table, at the bet you left with
+    function begin(k) { return deal(k && HS.on() ? HS.stakes()[k - 1].stake : 0); }
     function after() { if (natural(h) || isBJ(h.d) || advance(h)) res = finish(h); else App.save(); } // the dealer checks for blackjack before you act
-    App.screen('Blackjack', function draw(v) {
+    if (h) after(); App.screen('Blackjack', function draw(v) {
       if (!h) { v.innerHTML = betHTML(); return wireBets(v, start); }
       var on = !res, can = on ? canDo(h) : null;
       v.innerHTML = (res ? '<div class="hsres ' + (res.units > 0 ? 'up' : res.units < 0 ? 'dn' : '') + '" style="padding:0"><span class="v">' + (h.bet ? (res.net > 0 ? '+' : '') + HS.usd(res.net) : res.units > 0 ? 'You win' : res.units < 0 ? 'Dealer wins' : 'Push') + '</span>' + (h.bet ? '<span class="k">Bankroll ' + HS.bank() + '</span>' : '') + '<p>' + esc(res.say) + '</p></div>' : '') +
         tableHTML(h.d, on, h.p, on ? h.i : -1, function (x, i) { return h.bet ? ' <span class="betchip">' + HS.usd(h.bet * x.x) + '</span>' : res && h.p.length > 1 ? ' <span class="betchip">' + (res.r[i] > 0 ? 'won' : res.r[i] < 0 ? 'lost' : 'push') + '</span>' : ''; }) +
-        (on ? btnsHTML(can) + (note ? verdictHTML(note) : '') : (h.bad.length ? h.bad.map(function (j) { return j.full ? verdictHTML(j.full) : ''; }).join('') : '') + '<button class="btn primary big" id="bjagain">Deal again' + (st().bet && HS.on() ? ', ' + HS.usd(HS.stakes()[st().bet - 1].stake) : '') + '</button><button class="btn ghost" id="bjbet">Change the bet</button>');
-      if (res) { $('#bjagain', v).onclick = function () { App.checkpoint(function () { start(st().bet); }); }; $('#bjbet', v).onclick = function () { h = null; draw(v); }; return; }
+        (on ? btnsHTML(can) + (note ? verdictHTML(note) : '') : (h.bad.length ? h.bad.map(function (j) { return j.full ? verdictHTML(j.full) : ''; }).join('') : '') + '<button class="btn primary big" id="bjagain">Deal again' + (st().bet && HS.on() ? ', ' + HS.usd(HS.stakes()[st().bet - 1].stake) : '') + '</button>' + (missed.length ? '<button class="btn big" id="bjredo">Play that hand again</button>' : '') + '<button class="btn ghost" id="bjbet">Change the bet</button>');
+      if (res) { $('#bjagain', v).onclick = function () { App.checkpoint(function () { start(st().bet); }); }; $('#bjbet', v).onclick = function () { h = null; draw(v); }; if (missed.length) $('#bjredo', v).onclick = function () { var m = missed.slice(-3); missed = []; L.replay(m, function () { App.back(); }); }; return; }
       wire(v, h.p[h.i].c, val(h.d[0]), can, function (did, stuck) {
-        note = judge(h.p[h.i].c, val(h.d[0]), can, did, stuck); if (note.id || !note.right) h.n++; if (!note.right) h.bad.push({ cost: Math.round(note.cost * 1e4) / 1e4, full: note });
+        note = judge(h.p[h.i].c, val(h.d[0]), can, did, stuck); if (note.id || !note.right) h.n++; if (!note.right) h.bad.push({ cost: Math.round(note.cost * 1e4) / 1e4, full: note }); if (!note.right && note.id) missed.push(L.keep(note.id, { cs: h.p[h.i].c.slice(), up: h.d[0], can: can }));
         act(h, did); after(); draw(v); if (res) $('#main').scrollTop = 0;
       });
-      function start(k) { st().bet = k; res = note = null; h = deal(k && HS.on() ? HS.stakes()[k - 1].stake : 0); after(); draw(v); $('#main').scrollTop = 0; }
-    }, { replace: replace });
+      function start(k) { st().bet = k; res = note = null; missed = []; h = begin(k); after(); draw(v); $('#main').scrollTop = 0; }
+    }, { replace: replace, info: L.screen });
     // a hand left open is picked up where it was, so closing the app never saves you from a bad one
   }
   function betHTML() {
@@ -225,5 +230,5 @@ var BJ = (function () {
   }
   function wireBets(v, go) { $$('[data-stake]', v).forEach(function (b) { b.onclick = function () { go(+b.dataset.stake); }; }); }
 
-  return { screen: L.screen, st: st, worth: worth, best: best, dealer: dealer, idea: idea, spot: spot, why: why, total: total, IDEAS: IDEAS, ORDER: L.ORDER, deal: deal, act: act, advance: advance, settle: settle, natural: natural, isBJ: isBJ, canDo: canDo, val: val, judge: judge, queue: L.queue, finish: finish, grade: grade, pairOf: pairOf, dealt: function () { return dealt; } };
+  return { screen: L.screen, L: L, st: st, worth: worth, best: best, dealer: dealer, idea: idea, spot: spot, why: why, total: total, IDEAS: IDEAS, ORDER: L.ORDER, deal: deal, act: act, advance: advance, settle: settle, natural: natural, isBJ: isBJ, canDo: canDo, val: val, judge: judge, queue: L.queue, finish: finish, grade: grade, pairOf: pairOf, dealt: function () { return dealt; } };
 })();
