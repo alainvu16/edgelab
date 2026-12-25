@@ -303,11 +303,6 @@ var MK = (function () {
   function pct(x) { return x[0] ? Math.round(100 * x[1] / x[0]) + '%' : '—'; }
   function dateIn(n) { return App.addDays(new Date(), n).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
   function memNote(x, first) { return x[0] ? x[0] + ' check' + (x[0] === 1 ? '' : 's') + (x[0] < 10 ? ' so far' : '') : first == null ? 'Answer some questions to start' : first === 0 ? 'First check: today' : 'First check: about ' + dateIn(first); }
-  function memoryCard() {
-    var r = ML.memory(st());
-    return '<button class="item" id="mem" style="flex-direction:column;align-items:stretch;gap:8px"><div class="row"><span class="t grow">What you remember</span><span class="end">›</span></div><div class="row" style="gap:12px;align-items:flex-start">' +
-      [['After 7 days', r.d7, r.first7], ['After 30 days', r.d30, r.first30]].map(function (x) { return '<span class="grow" style="flex:1"><span class="s">' + x[0] + '</span><br><span class="mono" style="font-size:22px;color:var(--fg)">' + pct(x[1]) + '</span><br><span class="s">' + memNote(x[1], x[2]) + '</span></span>'; }).join('') + '</div><span class="s">' + (r.due ? r.due + ' idea' + (r.due === 1 ? '' : 's') + ' to review today' : r.seen ? 'Nothing due right now' : 'No ideas learned yet') + (r.sureWrong.length ? ' · ' + r.sureWrong.length + ' sure but wrong' : '') + '</span></button>';
-  }
   function memoryScreen() {
     App.screen('What you remember', function (v) {
       var r = ML.memory(st()), most = Math.max(1, Math.max.apply(null, r.ladder)), name = function (id) { return esc(ML.IDEAS[id].name); };
@@ -408,10 +403,10 @@ var MK = (function () {
       var lvPct = Math.round(100 * (m.xp - xpFor(m.level - 1)) / (xpFor(m.level) - xpFor(m.level - 1)));
       var acc = m.answered ? Math.round(100 * m.correct / m.answered) : 0;
       var weakest = TOPICS.slice().sort(function (a, b) { return topicSkill(a) - topicSkill(b); });
-      v.innerHTML = '<div><span class="eyebrow">Level ' + m.level + '</span><h1>' + titleOf(m.level) + '</h1><p class="mute small">' + m.xp + ' XP · ' + (xpFor(m.level) - m.xp) + ' to ' + titleOf(m.level + 1) + '</p></div>' +
-        '<div class="bar"><i style="width:' + Math.max(0, Math.min(100, lvPct)) + '%"></i></div>' + App.playNowBtn('mkt') + memoryCard() + // stays above the fold: "Pick it myself" hides everything after the coach
+      var mem = ML.memory(m);
+      v.innerHTML = App.sectionTop('mkt', { sub: 'Level ' + m.level + ', ' + titleOf(m.level) + '. ' + (xpFor(m.level) - m.xp) + ' XP to ' + titleOf(m.level + 1), bar: lvPct, rep: report()[0],
+        rows: App.cell('id="mem"', 'think', 'What you remember', mem.due ? mem.due + ' idea' + (mem.due === 1 ? '' : 's') + ' to review today' : mem.seen ? 'Nothing due right now' : 'Your score after 7 and 30 days') }) +
         '<div class="panel"><div class="row"><h3 class="grow">Today: ' + m.today + ' / ' + m.goal + ' questions</h3>' + (m.today >= m.goal ? '<span class="pill good">Goal hit</span>' : '') + '</div><div class="bar"><i style="width:' + Math.min(100, m.today / m.goal * 100) + '%;background:var(--good)"></i></div></div>' +
-        (function () { var r = report()[0]; return '<div class="coach ok"><div class="h"><span class="pill ok">Coach</span></div><p>' + r.text + '</p><button class="btn sm" id="repgo">' + r.action + ' ›</button></div>'; })() +
         '<div class="btns"><button class="btn" id="go">Keep learning</button><button class="btn" id="rp">Rapid fire</button><button class="btn" id="sm">Chart practice</button></div>' +
         (typeof TB !== 'undefined' ? '<button class="item" id="tbs" style="border-color:var(--accent)"><span class="grow"><span class="t">ToneBot School</span><br><span class="s">' + (TB.count() ? 'Learn your own bot: ' + TB.done() + ' of ' + TB.count() + ' lessons · Rotation Replay · beat its daily call' : 'Learn your own bot · private, loads from your GitHub backup') + '</span></span><span class="end">›</span></button>' : '') +
         '<div class="list"><button class="item" id="mo"><span class="grow"><span class="t">Momentum Lab</span><br><span class="s">Sector rotation course + replay on real data 2013–' + MKT_DATA.asof.slice(0, 4) + '</span></span><span class="end">›</span></button>' +

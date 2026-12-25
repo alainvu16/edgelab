@@ -60,7 +60,7 @@ var HS = (function () {
     return '<div class="hsline"><span class="k">The House’s line</span><span class="v">' + l.need + ' of ' + l.of + '</span><span class="k">or better. ' + (known(it.k) ? 'Your last 20 answers say ' + Math.round(l.p * 100) + '%.' : 'It assumes 75% until it knows you.') + '</span></div>' +
       '<p class="mute hsq">' + (first ? 'You start with ' + usd(h.bank) + ' of play money. Beat the line and you get paid; miss it and the House keeps your stake. The odds are fair.' : pick(SAY.offer)) + '</p>' +
       '<div class="hsbets">' + offerHTML.z.map(function (z, i) { return '<button class="btn" data-bet="' + i + '">' + z.name + '<b>' + usd(z.stake) + '</b><span>wins ' + usd(z.pays) + '</span></button>'; }).join('') + '</div>' +
-      '<button class="btn primary big" id="hsno">Start without a bet</button><p class="foot" style="text-align:center;padding:0">Bankroll ' + usd(h.bank) + '. Half credit counts half. Skipping loses the stake.</p>';
+      '<button class="btn primary big" id="hsno">Start without a bet</button><p class="foot" style="text-align:center;padding:0">Bankroll ' + usd(h.bank) + '. Half credit counts half.</p>';
   }
   function wireOffer(sheet, it, go) {
     var l = offerHTML.l, z = offerHTML.z;
@@ -101,7 +101,7 @@ var HS = (function () {
   function settle() {
     var h = st(), b = h.bet; if (!b) return '';
     if (b.d !== today()) { h.bet = null; App.save(); return ''; } // left open overnight: stake returned
-    var it = PC.plan().items.filter(function (i) { return id(i) === b.id; })[0], won = b.ok >= b.need, lost = b.ok + b.of - b.n < b.need, left = it && it.skip;
+    var it = PC.plan().items.filter(function (i) { return id(i) === b.id; }).pop(), won = b.ok >= b.need, lost = b.ok + b.of - b.n < b.need, left = it && it.skip;
     if (it && !left && !PC.isDone(it)) return '';
     h.bet = null;
     if (!won && !lost && !(left && b.n)) { App.save(); told = 'Bet called off. Your stake is back'; return b.n ? resHTML('Push', 'Too few answers to decide it. Your stake is back.', '') : ''; }
@@ -139,7 +139,7 @@ var HS = (function () {
     App.screen('The House', function (v) {
       var h = st(), r = rank(h.peak), nx = RANKS.filter(function (x) { return x[0] > h.peak; })[0], w = week();
       v.innerHTML = '<div><p class="foot" style="padding:0">Bankroll</p><h1 class="hsbank">' + usd(h.bank) + '</h1><p class="mute">Known here as: ' + r[1] + '.' + (nx ? ' ' + usd(nx[0]) + ' makes you: ' + nx[1] + '.' : ' There is nothing above this.') + '</p></div>' +
-        (h.log.length ? '<div class="group">' + chart(h.log) + '<div class="cell"><span class="grow">This week</span><span class="end">' + signed(net(w)) + '</span></div><div class="cell"><span class="grow">You against the House</span><span class="end">' + h.w + ' to ' + h.l + '</span></div>' + (h.busts ? '<div class="cell"><span class="grow">Times the House staked you</span><span class="end">' + h.busts + '</span></div>' : '') + '</div>' : '<div class="group"><p class="cell mute">No bets yet. The House makes an offer when you tap Start on today’s plan.</p></div>') +
+        (h.log.length ? '<div class="group">' + chart(h.log) + '<div class="cell"><span class="grow">This week</span><span class="end">' + signed(net(w)) + '</span></div><div class="cell"><span class="grow">You against the House</span><span class="end">' + h.w + ' to ' + h.l + '</span></div>' + (h.busts ? '<div class="cell"><span class="grow">Times the House staked you</span><span class="end">' + h.busts + '</span></div>' : '') + '</div>' : '<div class="group"><p class="cell mute">No bets yet. Tap “Bet on it” next to the thing you’re about to do.</p></div>') +
         (h.log.length ? '<div><h3 class="gh">Last bets</h3><div class="group">' + h.log.slice(-8).reverse().map(function (x) { return '<div class="cell"><span class="grow"><span class="t" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.t) + '</span></span><span class="end hsn ' + (x.net > 0 ? 'up' : x.net < 0 ? 'dn' : '') + '">' + signed(x.net) + '</span></div>'; }).join('') + '</div></div>' : '') +
         '<div><h3 class="gh">How the line works</h3><div class="group"><p class="cell"><span>It comes from your last 20 answers in that subject and sits as close to a coin flip as it can. The payout matches the odds and the House takes no cut.</span></p><p class="cell"><span>So a bet only pays over time when you know you’ll beat your average. When you don’t, pass, or keep it small.</span></p><p class="cell"><span>These stakes are for drama. On a real trade, the rule you’re learning is 1% of the account.</span></p></div><p class="foot">Play money. It can’t be bought, cashed out or turned into anything.</p></div>' +
         '<div class="group"><button class="cell" id="hstog"><span class="grow">Bets on today’s plan</span><span class="end">' + (h.off ? 'Off' : 'On') + '</span></button></div>';
