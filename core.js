@@ -1071,7 +1071,7 @@ var App = (function () {
       };
     });
   }
-  var TILE = { mkt: 'mkt', chess: 'chess', poker: 'poker', xq: 'xq', words: 'words', math: 'math', quotes: 'quote', street: 'street', think: 'think', books: 'books', pace: 'pace', house: 'house', cards: 'cards', cloud: 'cloud', path: 'path', edge: 'edge' };
+  var TILE = { mkt: 'mkt', chess: 'chess', poker: 'poker', xq: 'xq', words: 'words', spell: 'spell', math: 'math', quotes: 'quote', street: 'street', think: 'think', books: 'books', pace: 'pace', house: 'house', cards: 'cards', cloud: 'cloud', path: 'path', edge: 'edge' };
   function tile(k) { return '<span class="tile t-' + k + '" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19"><use href="#i-' + (TILE[k] || 'mkt') + '"/></svg></span>'; }
   function cell(id, k, t, s, end) { return '<button class="cell" ' + id + '>' + tile(k) + '<span class="grow"><span class="t">' + t + '</span>' + (s ? '<span class="s">' + s + '</span>' : '') + '</span>' + (end ? '<span class="end">' + end + '</span>' : '') + CHEV + '</button>'; }
   var CHEV = '<svg class="chev" viewBox="0 0 8 13" width="8" height="13" aria-hidden="true"><path d="M1.5 1.5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -1169,7 +1169,7 @@ var App = (function () {
     });
   }
   function due(f) { try { return f() || 0; } catch (e) { return 0; } } // how many are waiting for review, or 0 if that part has nothing yet
-  var LAUNCH = { vocab: function () { WZ.vocab(); }, words: function () { GL.drill(); }, wisdom: function () { WZ.wisdomScreen(); }, ask: function () { WZ.sageQuiz(); }, library: function () { WZ.quoteLibrary(); }, books: function () { WZ.library(); }, think: function () { TH.quiz(); }, math: function () { MM.drill(); }, street: function () { ST.home(); }, mix: function () { quickPlay(); } };
+  var LAUNCH = { vocab: function () { WZ.vocab(); }, words: function () { GL.drill(); }, wisdom: function () { WZ.wisdomScreen(); }, ask: function () { WZ.sageQuiz(); }, library: function () { WZ.quoteLibrary(); }, books: function () { WZ.library(); }, think: function () { TH.quiz(); }, math: function () { MM.drill(); }, street: function () { ST.home(); }, mix: function () { quickPlay(); }, spell: function () { SP.screen(); } };
   function wireGames(v) { $$('[data-game]', v).forEach(function (b) { b.onclick = LAUNCH[b.dataset.game]; }); }
   function gamesHTML() {
     var st0 = due(ST.due);
@@ -1179,11 +1179,11 @@ var App = (function () {
   // the Words tab: vocabulary and quotes. The big button is whatever has the most waiting for review
   function wordsScreen() {
     screen('Words', function (v) {
-      var w = due(GL.dueCount), d = due(WZ.dueCount), q = due(WZ.sageCount) ? due(WZ.sageDue) : 0, got = due(WZ.sageCount);
-      var top = [[q, 'ask', 'quotes', 'Review your quotes', 'Who said it, what it means and when to use it.'], [d, 'vocab', 'words', 'Review your vocabulary', 'Words you’ve met before, just as you’re about to forget them.'], [w, 'words', 'words', 'Learn the words you need', 'The terms behind markets, chess and poker.']].sort(function (a, b) { return b[0] - a[0]; })[0];
+      var w = due(GL.dueCount), d = due(WZ.dueCount), q = due(WZ.sageCount) ? due(WZ.sageDue) : 0, got = due(WZ.sageCount), sp = due(SP.due);
+      var top = [[q, 'ask', 'quotes', 'Review your quotes', 'Who said it, what it means and when to use it.'], [d, 'vocab', 'words', 'Review your vocabulary', 'Words you’ve met before, just as you’re about to forget them.'], [w, 'words', 'words', 'Learn the words you need', 'The terms behind markets, chess and poker.'], [sp, 'spell', 'spell', 'Review your spelling', 'Words you missed before. Hear them, then type them.']].sort(function (a, b) { return b[0] - a[0]; })[0];
       if (!top[0]) top = [0, 'vocab', 'words', 'Learn a few new words', 'Nothing is waiting for review, so this is a good time for new ones.'];
       v.innerHTML = '<h1>Words</h1><section class="hero"><div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:14px">' + tile(top[2]) + '<div class="grow"><h2>' + top[3] + '</h2><p class="mute">' + top[4] + (top[0] ? ' ' + top[0] + ' waiting.' : '') + '</p></div></div><button class="btn primary big" data-game="' + top[1] + '">Start</button></section>' +
-        '<div><h3 class="gh">Words</h3><div class="group">' + cell('data-game="vocab"', 'words', 'Word Duel', d ? d + ' to review' : 'Stronger vocabulary, one duel at a time') + cell('data-game="words"', 'words', 'Words to Know', w ? w + ' to learn' : 'The terms your subjects use') + '</div></div>' +
+        '<div><h3 class="gh">Words</h3><div class="group">' + cell('data-game="vocab"', 'words', 'Word Duel', d ? d + ' to review' : 'Stronger vocabulary, one duel at a time') + cell('data-game="words"', 'words', 'Words to Know', w ? w + ' to learn' : 'The terms your subjects use') + cell('data-game="spell"', 'spell', 'Spelling', SP.sub()) + '</div></div>' +
         '<div><h3 class="gh">Quotes</h3><div class="group">' + cell('data-game="wisdom"', 'quotes', 'Metaphor Match', q ? q + ' to review' : got + ' of ' + WZ.sageTotal + ' earned') + cell('data-game="library"', 'quotes', 'Quote library', 'All ' + WZ.sageTotal + ', with their sources') + cell('data-game="books"', 'books', 'Audiobooks') + '</div></div>';
       wireGames(v);
     });

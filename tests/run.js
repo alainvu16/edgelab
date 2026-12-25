@@ -142,6 +142,52 @@ var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].rep
   ok('The House: no errors', !p.errs.length, p.errs); await p.context().close();
 
   }
+  if (PART !== 'games') {
+  // ---- spelling
+  p = await open(saves.old());
+  var sp = await p.evaluate(function () {
+    var out = { bad: [] }, words = {}, say = function (a, b) { return SP.explain(a, b).replace(/<[^>]+>/g, ''); };
+    SP.W.forEach(function (x) {
+      var w = x.w.toLowerCase().replace(/’/g, "'"), no = function (why) { out.bad.push(x.w + ': ' + why); };
+      if (words[w]) no('listed twice'); words[w] = 1; if (!/^[a-z']+$/.test(w)) no('odd letters'); if (!SP.TRAPS[x.trap]) no('no trap'); if (!(x.lv >= 1 && x.lv <= 5)) no('level');
+      if (!x.mean || !/[.]$/.test(x.tip) || x.sent.split('_').length !== 2) no('meaning, tip or sentence'); if (new RegExp("(^|[^a-z'])" + w + "([^a-z']|$)", 'i').test(x.sent + ' ' + x.mean)) no('the clue shows the word');
+      if (!x.wrong.length) no('no choices'); x.wrong.forEach(function (m) { if (SP.judge(x, m) !== 'wrong') no(m + ' is not marked wrong'); });
+      if (SP.judge(x, ' ' + x.w.toUpperCase() + ' ') !== 'right') no('right spelling refused');
+    });
+    out.n = SP.W.length; out.say = [say('seperate', 'separate'), say('recieve', 'receive'), say('accomodate', 'accommodate'), say('untill', 'until'), say('goverment', 'government'), say('its', 'it’s')];
+    out.judge = [SP.judge(SP.BY.judgment, 'judgement'), SP.judge(SP.BY.separate, 'different'), SP.judge(SP.BY.their, 'there')].join();
+    var t = ML.dayNo(), w = SP.st().w, d = function (k) { return w[k].due - t; }, A = SP.BY.separate, B = SP.BY.receive;
+    SP.grade(B, 1); var b1 = d('receive'); SP.grade(A, 0); var a = [d('separate')]; for (var i = 0; i < 5; i++) { w.separate.miss = 0; w.separate.due = t; SP.grade(A, 1); a.push(d('separate')); } w.separate.due = t; w.separate.miss = 0; SP.grade(A, 0); a.push(d('separate')); SP.grade(A, 1); a.push(d('separate'));
+    out.days = b1 + ': ' + a.join();
+    // a made-up speller whose skill is 3: does the level settle near where they get 80 to 85% right?
+    var hit = 0, tot = 0; for (var g = 0; g < 40; g++) { App.S.spell = null; for (var r = 0; r < 8; r++) SP.queue().forEach(function (x) { var isNew = !SP.st().w[x.w], ok = Math.random() < 1 / (1 + Math.exp((x.lv - 4.2) * 1.1)); if (isNew && r > 1) { tot++; hit += ok; } SP.grade(x, ok ? 1 : 0); }); }
+    out.rate = hit / tot; App.S.spell = null; return out;
+  });
+  ok('spelling: all ' + sp.n + ' words are sound (one clue, real misspellings, none given away)', sp.n >= 200 && !sp.bad.length, sp.bad);
+  ok('spelling: names the exact mistake', sp.say.join(' | ') === 'You wrote e where a goes. | You wrote ie, and it’s ei. | It takes two m’s together, and you wrote one. | You doubled the l, and it takes one. | You left out n after r. | You left out the apostrophe after t.', sp.say);
+  ok('spelling: other accepted spellings pass, a different word isn’t graded', sp.judge === 'right,other,wrong', sp.judge);
+  ok('spelling: comes back after 1, 3, 7, 16, 35 days; a miss means tomorrow', sp.days === '16: 1,3,7,16,35,35,1,1', sp.days);
+  ok('spelling: new words settle near 80 to 85% right (' + Math.round(sp.rate * 100) + '%)', sp.rate > .74 && sp.rate < .9, sp.rate);
+  await p.click('#tabs [data-tab=words]'); await p.waitForTimeout(450); await shot(p, 'spell-words-tab'); await p.click('.group [data-game=spell]'); await p.waitForTimeout(450); await shot(p, 'spell-home'); await p.click('#spgo'); await p.waitForTimeout(450);
+  var word = function () { return p.evaluate(function () { var t = document.querySelector('.spq b').textContent, s = document.querySelector('.spq p').textContent; return SP.W.filter(function (x) { return x.mean === t && x.sent.split('_')[0] === s.slice(0, x.sent.indexOf('_')); }).map(function (x) { return [x.w, x.wrong[0]]; })[0]; }); };
+  ok('spelling: the box is ready to type in and the word isn’t on screen', await p.evaluate(function (w) { return document.activeElement.id === 'spin' && document.querySelector('#view').textContent.toLowerCase().indexOf(w.toLowerCase()) < 0; }, (await word())[0]));
+  var first = await word(); await p.keyboard.insertText(first[0]); ok('spelling: the keyboard can’t fill in the whole word', await p.evaluate(function () { return document.querySelector('#spin').value === '' && !document.querySelector('#sphint').hidden; }));
+  await shot(p, 'spell-type'); await p.keyboard.type(first[1]); await p.keyboard.press('Enter'); await p.waitForTimeout(200); await shot(p, 'spell-miss');
+  ok('spelling: a miss shows the letters, and counts once', await p.evaluate(function (w) { return document.querySelector('.spw').textContent === w && !!document.querySelector('.spw b, .spt s') && App.S.spell.w[w].x === 1 && App.S.pace.k.spell.n === 1; }, first[0]));
+  var turns2 = 0, stuckOK = false; for (; turns2 < 30 && !(await p.$('#spdone')); turns2++) {
+    await p.click('#spnext'); if (await p.$('#spdone')) break; await p.waitForTimeout(420); var wd = await word();
+    if (turns2 === 0) { await p.click('#spstuck'); await p.waitForTimeout(100); await shot(p, 'spell-stuck'); await p.evaluate(function (w) { Array.from(document.querySelectorAll('[data-sp]')).filter(function (b) { return b.textContent === w; })[0].click(); }, wd[0]); stuckOK = await p.evaluate(function (w) { return App.S.spell.win.slice(-1)[0] === .5 && App.S.spell.w[w].due === ML.dayNo() + 1; }, wd[0]); }
+    else { await p.keyboard.type(wd[0]); await p.click('#spchk'); } await p.waitForTimeout(60); if (turns2 === 1) { await shot(p, 'spell-right'); ok('spelling: a right word isn’t marked up', await p.evaluate(function () { return !document.querySelector('.spw b') && !document.querySelector('.spt'); })); }
+  }
+  ok('spelling: choices give half credit and come back tomorrow', stuckOK); ok('spelling: the end lists both words that come back tomorrow', await p.evaluate(function () { return document.querySelectorAll('#view .group .cell').length === 2; })); ok('spelling: the missed word came back once, the score counts first tries only', await p.evaluate(function () { return document.querySelector('.hsline .v').textContent === '8.5 of 10' && App.S.spell.win.length === 10; }), await p.evaluate(function () { return document.querySelector('#view').textContent.slice(0, 60); })); await shot(p, 'spell-done');
+  await p.click('#spdone'); await p.waitForTimeout(450); await shot(p, 'spell-home-after'); await p.click('[data-tr=dbl]'); await p.waitForTimeout(450); await shot(p, 'spell-rule'); await p.click('#sptr'); await p.waitForTimeout(450); ok('spelling: a rule opens its own practice', await p.evaluate(function () { return !!document.querySelector('#spin') && SP.queue('dbl').every(function (x) { return x.trap === 'dbl'; }); }));
+  ok('spelling: due words join the daily plan and open from it', await p.evaluate(function () { var w = SP.st().w; Object.keys(w).forEach(function (k) { w[k].due = ML.dayNo(); }); App.S.pace.plan = null; var i = PC.items().filter(function (i) { return i.k === 'spell'; })[0]; App.tab('home'); if (i) PC.go(i); return !!i && !!document.querySelector('#spin'); }));
+  ok('spelling: no errors', !p.errs.length, p.errs); await p.context().close();
+  for (var hurt of [null, 'x', { w: 5, win: 'a', lv: 'high' }, { w: { separate: { s: 1, due: 20000, last: 19990 }, nope: { s: 1, due: 1, last: 1 }, receive: null, believe: { s: 99 } }, win: [1, 'x', 9], lv: 77, tr: { dbl: [1, null, 4] }, n: -2 }]) {
+    p = await open((function () { var s = saves.old(); s.spell = hurt; return s; })()); ok('spelling: opens with a ' + (hurt === null ? 'missing' : 'damaged') + ' record', await p.evaluate(function (keep) { SP.screen(); SP.round(); var b = SP.st(); return !!document.querySelector('#spin') && b.lv === 1.5 && Object.keys(b.w).join() === keep && b.win.every(function (x) { return x === 1; }); }, hurt && hurt.lv === 77 ? 'separate' : '') && !p.errs.length, p.errs); await p.context().close();
+  }
+  }
+
   if (PART !== 'app') { // the games
   // ---- Games page and blackjack
   p = await open(saves.old());
@@ -216,6 +262,7 @@ var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].rep
   p = await open(saves.old(), { serviceWorkers: 'allow' }); await p.waitForFunction(function () { return navigator.serviceWorker.controller; }); await p.context().setOffline(true); await new Promise(function (r) { server.close(r); server.closeAllConnections(); });
   var t0 = Date.now(); await p.reload(); await p.waitForSelector('#go'); var ms = Date.now() - t0; await p.waitForTimeout(250); ok('the logo leaves as soon as Home is ready', await p.evaluate(function () { return !document.getElementById('splash'); })); ok('opens with no internet (' + ms + ' ms)', ms < 3000, ms);
   await p.click('#go'); await p.waitForTimeout(500); await pass_(p); await answer(); ok('works with no internet, no errors', !p.errs.length && (await plan(p))[0].n === 1, p.errs);
+  ok('spelling opens with no internet', await p.evaluate(function () { SP.round(); return !!document.querySelector('#spin'); }) && !p.errs.length, p.errs);
   ok('games open with no internet', await p.evaluate(async function () { App.tab('games'); BJ.screen(); document.querySelector('#bjprac').click(); return !!document.querySelector('[data-do=H]'); }) && !p.errs.length, p.errs);
   }
   await browser.close(); server.close();

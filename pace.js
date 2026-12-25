@@ -6,8 +6,8 @@
 // core.js draws Home and runs the plan. Progress lives in App.S.pace; everything else is read from the fields other files already keep.
 var PC = (function () {
   var $ = App.$, $$ = App.$$, esc = App.esc;
-  var NAME = { mkt: 'Markets', chess: 'Chess', poker: 'Poker', xq: 'Xiangqi', words: 'Words', math: 'Quick Math', quotes: 'Quotes', street: 'Street Smarts' };
-  var GUESS = { mkt: 35, chess: 40, xq: 40, poker: 25, words: 12, math: 15, quotes: 15, street: 30 }; // seconds per answer, used only until yours is measured
+  var NAME = { mkt: 'Markets', chess: 'Chess', poker: 'Poker', xq: 'Xiangqi', words: 'Words', spell: 'Spelling', math: 'Quick Math', quotes: 'Quotes', street: 'Street Smarts' };
+  var GUESS = { mkt: 35, chess: 40, xq: 40, poker: 25, words: 12, spell: 18, math: 15, quotes: 15, street: 30 }; // seconds per answer, used only until yours is measured
   var MIN_T = 8, MIN_R = 10, GAP_MAX = 180;
   var GAMES = ['mkt', 'chess', 'poker', 'xq'];
   function isObj(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
@@ -78,7 +78,7 @@ var PC = (function () {
   }
 
   // ---------- 2) the plan ----------
-  function lastOn(k) { var e = App.S.edge, x = e && e.s && e.s[k]; return x && x.t ? (Date.now() - x.t) / 864e5 : 30; }
+  function lastOn(k) { if (k === 'spell') return SP.idle(); var e = App.S.edge, x = e && e.s && e.s[k]; return x && x.t ? (Date.now() - x.t) / 864e5 : 30; }
   function plain(h) { var d = document.createElement('div'); d.innerHTML = h; return d.textContent; }
   function steps(k) { try { return RM.steps(k).filter(function (s) { return !s.quiz; }); } catch (e) { return []; } }
   function weak(k) { try { return App.weakSpots().filter(function (x) { return x.k === k; })[0] || null; } catch (e) { return null; } }
@@ -105,6 +105,7 @@ var PC = (function () {
   function wordsDue() { var a = 0, b = 0; try { a = WZ.dueCount(); } catch (e) {} try { b = GL.dueCount(); } catch (e) {} return [a, b]; }
   function warm(k, mins) { // the short closer: words due, else the one you've left longest
     if (k === 'words') { var d = wordsDue(), n = d[0] || d[1]; return item(k, 'round', n ? 'Review ' + n + ' word' + (n === 1 ? '' : 's') : 'Learn new words', n ? 'They’re due before they fade.' : 'Ten quick ones from your word list.', mins, 10); }
+    if (k === 'spell') { var sd = SP.due(); return item(k, 'round', sd ? 'Spell ' + sd + ' word' + (sd === 1 ? '' : 's') + ' again' : 'Spelling round', sd ? 'You missed ' + (sd === 1 ? 'it' : 'some of these') + ' before, or haven’t seen ' + (sd === 1 ? 'it' : 'them') + ' in a while.' : 'Hear a word, type it, see the letters you missed.', mins, 10); }
     return item(k, 'round', k === 'street' ? 'Street Smarts round' : k === 'math' ? 'Quick Math round' : 'Quotes round', k === 'street' ? 'Real situations: you make the call.' : k === 'math' ? 'Ten fast ones to finish on.' : 'Who said it, and when it applies.', mins, 10);
   }
   // everything worth doing today, best first
@@ -115,8 +116,8 @@ var PC = (function () {
     var lab = steps('mkt')[0]; // Tape School, Macro Desk, Momentum Lab, the ToneBot course: hands-on Markets work beyond questions
     if (lab && (App.S.mkt || {}).answered >= 30) games.push({ score: 1.1 + Math.min(1, (Date.now() - st().lab) / 864e5 / 4) - .5, make: function () { var i = stepItem('mkt', lab, lab.why || 'The next hands-on step on your Markets path.', mins); i.lab = 1; return i; } });
     games.sort(function (a, b) { return b.score - a.score; });
-    var sharp = ['words', 'math', 'street'].concat((function () { try { return WZ.sageCount() >= 4 ? ['quotes'] : []; } catch (e) { return []; } })())
-      .map(function (k) { return { score: lastOn(k) + (k === 'words' && due[0] + due[1] >= 3 ? 100 : 0), make: function () { return warm(k, Math.min(3, mins)); } }; }).sort(function (a, b) { return b.score - a.score; });
+    var sharp = ['words', 'spell', 'math', 'street'].concat((function () { try { return WZ.sageCount() >= 4 ? ['quotes'] : []; } catch (e) { return []; } })())
+      .map(function (k) { return { score: lastOn(k) + (k === 'words' && due[0] + due[1] >= 3 ? 100 : k === 'spell' && SP.due() >= 3 ? 90 : 0), make: function () { return warm(k, Math.min(3, mins)); } }; }).sort(function (a, b) { return b.score - a.score; });
     return { main: { make: function () { return subject('mkt', mins * 1.4, ctx); } }, games: games, sharp: sharp };
   }
   function build() {
@@ -167,7 +168,7 @@ var PC = (function () {
     var k = i.k;
     if (i.kind === 'level') return App.baseline(k);
     if (i.kind === 'review' || i.kind === 'new') return MK.learn();
-    if (i.kind === 'round') { if (k === 'words') { var d = wordsDue(); if (d[0]) return WZ.vocab(); var ar = ['Trading', 'Everyday', 'Poker', 'Chess', 'Xiangqi'].filter(function (a) { return GL.left(a) > 0; }); return ar.length ? GL.drill(ar[ML.dayNo() % Math.min(2, ar.length)]) : WZ.vocab(); /* trading and everyday words on alternate days */ } return k === 'math' ? MM.drill() : k === 'street' ? ST.quiz() : WZ.sageQuiz(); }
+    if (i.kind === 'round') { if (k === 'spell') return SP.round(); if (k === 'words') { var d = wordsDue(); if (d[0]) return WZ.vocab(); var ar = ['Trading', 'Everyday', 'Poker', 'Chess', 'Xiangqi'].filter(function (a) { return GL.left(a) > 0; }); return ar.length ? GL.drill(ar[ML.dayNo() % Math.min(2, ar.length)]) : WZ.vocab(); /* trading and everyday words on alternate days */ } return k === 'math' ? MM.drill() : k === 'street' ? ST.quiz() : WZ.sageQuiz(); }
     if (i.kind === 'weak') { var w = weak(k); if (w) return w.r.go(); }
     var all = steps(k), s = all.filter(function (x) { return i.step === x.label; })[0] || all[0];
     if (s) s.go(); else App.playNow(k);
