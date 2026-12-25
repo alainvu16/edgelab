@@ -192,6 +192,12 @@ var PK = (function () {
   function deal(n, excl) { return shuffle(deck(excl)).slice(0, n); }
   function uniq(a) { return a.filter(function (x, i) { return a.indexOf(x) === i; }); }
 
+  // a question with a number for an answer: you type it, and the choices are there when you're stuck (qBox), in the edge check and in pop-ups
+  function numQ(a, u, bad, q) {
+    var show = function (v) { return ML.show(v, u); };
+    q.num = { kind: 'num', a: a, u: u, bad: bad, tol: q.tol || 0, exact: q.exact }; q.ans = show(a);
+    q.opts = MM.choices(a, bad, show, q).map(function (o) { if (o.ok) q.ans = o.t; return o.t; }); return q;
+  }
   var GEN = {
     nuts: function () {
       var n = pick([3, 4, 5]), b = deal(n), info = nutsInfo(b);
@@ -241,39 +247,33 @@ var PK = (function () {
       return GEN.outs();
     },
     betmath: function () {
-      var v = pick(['size', 'bluff', 'pot', 'mdf']), P = (3 + rnd(28)) * 10;
+      var v = pick(['size', 'bluff', 'pot', 'mdf']), P = (6 + rnd(60)) * 5;
       var FR = [[1 / 3, 'one-third'], [1 / 2, 'half'], [2 / 3, 'two-thirds'], [3 / 4, 'three-quarters'], [1, 'full'], [1.5, '1.5×']];
       if (v === 'size') {
         var f = pick(FR.slice(0, 5)), ans = Math.round(P * f[0]);
-        var opts = uniq(FR.map(function (x) { return '$' + Math.round(P * x[0]); })).filter(function (x) { return x !== '$' + ans; });
-        opts = shuffle(shuffle(opts).slice(0, 3).concat(['$' + ans]));
-        return { kind: 'betmath', q: 'Pot is <b>$' + P + '</b>. You want to bet ' + f[1] + ' pot. How much?', hero: null, board: null, opts: opts, ans: '$' + ans,
-          why: f[1] + ' of $' + P + ' = $' + ans + '. Quick trick: halve the pot first ($' + Math.round(P / 2) + '), then adjust up or down. Fast sizing means your bets carry no hesitation tells.' };
+        return numQ(ans, '$', FR.map(function (x) { return [P * x[0], 'That’s a ' + x[1] + ' pot bet.']; }), { tol: 1, kind: 'betmath', q: 'Pot is <b>$' + P + '</b>. You want to bet ' + f[1] + ' pot. How much?', hero: null, board: null,
+          why: f[1] + ' of $' + P + ' = $' + ans + '. Quick trick: halve the pot first ($' + Math.round(P / 2) + '), then adjust up or down. Fast sizing means your bets carry no hesitation tells.' });
       }
       if (v === 'bluff' || v === 'mdf') {
         var f2 = pick(FR), B = Math.round(P * f2[0]);
         var be = B / (P + B), mdf = P / (P + B);
         var val = v === 'bluff' ? be : mdf;
-        var table = FR.map(function (x) { return Math.round(100 * (v === 'bluff' ? x[0] / (1 + x[0]) : 1 / (1 + x[0]))) + '%'; });
-        var a2 = Math.round(100 * val) + '%', o2 = shuffle(shuffle(uniq(table).filter(function (x) { return x !== a2; })).slice(0, 3).concat([a2]));
-        return { kind: 'betmath', q: v === 'bluff' ? 'You bluff <b>$' + B + '</b> into a <b>$' + P + '</b> pot. How often must they fold for the bluff to break even?' : 'They bet <b>$' + B + '</b> into <b>$' + P + '</b>. How often must you continue (call or raise) so their bluffs can’t profit automatically?', hero: null, board: null, opts: o2, ans: a2,
-          why: v === 'bluff' ? 'Risk ÷ (risk + reward) = $' + B + ' ÷ $' + (P + B) + ' ≈ ' + a2 + '. Bigger bluffs need more folds: 1/3 pot needs 25%, half pot 33%, pot-size 50%.' : 'Minimum defense = pot ÷ (pot + bet) = $' + P + ' ÷ $' + (P + B) + ' ≈ ' + a2 + '. Fold more than that and any two cards bluff you profitably. Against players who rarely bluff, fold more anyway.' };
+        var a2 = Math.round(100 * val) + '%';
+        return numQ(Math.round(100 * val), '%', [[100 * (1 - val), v === 'bluff' ? 'That’s how often they have to keep playing. You need the other side of it.' : 'That’s how often you can fold. The question asks for the other side.'], [100 * B / (P + 2 * B), 'That’s the price for the player who calls.'], [100 * B / P, 'You divided by the pot alone. Divide by the pot plus the bet.']], { tol: 1.5, share: true, kind: 'betmath', q: v === 'bluff' ? 'You bluff <b>$' + B + '</b> into a <b>$' + P + '</b> pot. How often must they fold for the bluff to break even?' : 'They bet <b>$' + B + '</b> into <b>$' + P + '</b>. How often must you continue (call or raise) so their bluffs can’t profit automatically?', hero: null, board: null,
+          why: v === 'bluff' ? 'Risk ÷ (risk + reward) = $' + B + ' ÷ $' + (P + B) + ' ≈ ' + a2 + '. Bigger bluffs need more folds: 1/3 pot needs 25%, half pot 33%, pot-size 50%.' : 'Minimum defense = pot ÷ (pot + bet) = $' + P + ' ÷ $' + (P + B) + ' ≈ ' + a2 + '. Fold more than that and any two cards bluff you profitably. Against players who rarely bluff, fold more anyway.' });
       }
       var B2 = Math.round(P * pick([.5, .66, .75, 1])), pot = P + 2 * B2;
-      var o3 = shuffle(uniq(['$' + pot, '$' + (P + B2), '$' + (P + 3 * B2), '$' + (2 * P + B2)]));
-      return { kind: 'betmath', q: 'Pot is <b>$' + P + '</b>. They bet <b>$' + B2 + '</b> and you call. How big is the pot now?', hero: null, board: null, opts: o3, ans: '$' + pot,
-        why: 'Pot $' + P + ' + their $' + B2 + ' + your $' + B2 + ' = $' + pot + '. Track the pot every street; every bet size and price depends on it.' };
+      return numQ(pot, '$', [[P + B2, 'You counted their bet but not your call.'], [P + 3 * B2, 'That’s one bet too many: theirs and yours make two.'], [2 * B2, 'That’s only the two bets. The money already in the pot counts too.'], [2 * P + B2, 'You counted the old pot twice and one bet.']], { kind: 'betmath', q: 'Pot is <b>$' + P + '</b>. They bet <b>$' + B2 + '</b> and you call. How big is the pot now?', hero: null, board: null,
+        why: 'Pot $' + P + ' + their $' + B2 + ' + your $' + B2 + ' = $' + pot + '. Track the pot every street; every bet size and price depends on it.' });
     },
     implied: function () {
       for (var t = 0; t < 200; t++) {
         var D = pick([[9, 'flush draw'], [8, 'open-ended straight draw'], [4, 'gutshot']]), P = (2 + rnd(9)) * 10, B = Math.round(P * pick([.5, .66, .75, 1]) / 5) * 5;
         var e = D[0] / 47, W0 = P + B, need = B / (W0 + B), X = (1 - e) * B / e - W0;
         if (X < 15 || X > 600 || e >= need) continue;
-        var ans = Math.round(X / 5) * 5, cand = uniq([ans, Math.round(ans * .4 / 5) * 5, Math.round(ans * 1.8 / 5) * 5, Math.round(ans * 3 / 5) * 5]).filter(function (x) { return x > 0; });
-        if (cand.length < 4) continue;
-        var opts = shuffle(cand.map(function (x) { return '$' + x; }));
-        return { kind: 'implied', q: 'Flop. Pot <b>$' + P + '</b>, they bet <b>$' + B + '</b>. You have a ' + D[1] + ' (' + D[0] + ' outs ≈ ' + Math.round(e * 100) + '% on the turn). The price is too high on its own. About how much more must you win later, when you hit, to make calling right?', hero: null, board: null, opts: opts, ans: '$' + ans,
-          why: 'Now: risk $' + B + ' to win $' + W0 + ', which needs ' + Math.round(need * 100) + '%; you have ' + Math.round(e * 100) + '%. Break-even when ' + Math.round(e * 100) + '% × ($' + W0 + ' + extra) = ' + Math.round((1 - e) * 100) + '% × $' + B + ', so extra ≈ $' + ans + '. That’s implied odds: call only if they have the chips and the habit of paying you off.' };
+        var ans = Math.round(X / 5) * 5;
+        return numQ(ans, '$', [[X + W0, 'That’s the total you need. Take off the $' + W0 + ' that’s already in the pot.'], [X + B, 'You took off the old pot but not the bet they just made.'], [X + P, 'You took off their bet but not the money that was in the pot before it.']], { tol: Math.max(5, X * .1), step: 5, kind: 'implied', q: 'Flop. Pot <b>$' + P + '</b>, they bet <b>$' + B + '</b>. You have a ' + D[1] + ' (' + D[0] + ' outs ≈ ' + Math.round(e * 100) + '% on the turn). The price is too high on its own. About how much more must you win later, when you hit, to make calling right?', hero: null, board: null,
+          why: 'Now: risk $' + B + ' to win $' + W0 + ', which needs ' + Math.round(need * 100) + '%; you have ' + Math.round(e * 100) + '%. Break-even when ' + Math.round(e * 100) + '% × ($' + W0 + ' + extra) = ' + Math.round((1 - e) * 100) + '% × $' + B + ', so extra ≈ $' + ans + '. That’s implied odds: call only if they have the chips and the habit of paying you off.' });
       }
       return GEN.odds();
     },
@@ -316,20 +316,19 @@ var PK = (function () {
     pre: function () {
       var POS = [['UTG', 9, 'first to act, five players behind you'], ['Hijack', 8, 'four players still to act'], ['Cutoff', 7, 'only three players left behind you'], ['Button', 6, 'you act last after the flop, the best seat'], ['Small blind', 7, 'you’re out of position after the flop']];
       var p = pick(POS), h = deal(2), c = chen(h);
-      if (Math.abs(c - p[1]) > 4 && Math.random() < .6) { h = deal(2); c = chen(h); }
+      for (var t = 0, up = Math.random() < .5; t < 60 && (Math.abs(c - p[1]) > 4 || (c >= p[1]) !== up); t++) { h = deal(2); c = chen(h); } // close calls, raise and fold equally often
       var ans = c >= p[1] ? 'Raise' : 'Fold';
       return { kind: 'pre', q: '6-handed, everyone folds to you in <b>' + p[0] + '</b>. Raise or fold?', hero: h, board: [], opts: ['Raise', 'Fold'], ans: ans,
         why: handLabel(h) + ' scores ' + c + ' on the Chen scale (pairs, high cards, suited and connected cards score higher). From ' + p[0] + ' (' + p[2] + ') a good rule is to raise ' + p[1] + '+. ' + (ans === 'Raise' ? 'Strong enough: raise.' : 'Too weak here: fold and wait for a better spot.') };
     },
     outs: function () {
-      for (var t = 0; t < 400; t++) {
+      var want = pick([4, 7, 8, 9, 12]); // left to chance it would be 4 more than half the time, and you'd learn to say 4
+      for (var t = 0; t < 2000; t++) {
         var h = deal(2), b = deal(3, h), o = outsInfo(h, b);
-        if (o.cur < 4 && o.outs >= 4 && o.outs <= 15) {
-          var opts = uniq([o.outs, o.outs + 2, Math.max(1, o.outs - 2), o.outs + 4, Math.max(1, o.outs - 4), o.outs + 1]).slice(0, 4);
-          opts = shuffle(opts).map(String);
+        if (o.cur < 4 && (o.outs === want || t > 1500 && o.outs >= 4 && o.outs <= 15)) {
           var type = o.fl && o.st ? 'a flush draw and a straight draw (a combo draw)' : o.fl ? 'a flush draw: 13 cards per suit minus the 4 you see leaves 9' : o.st >= 8 ? 'an open-ended straight draw: two ranks complete it, 4 cards each' : 'a gutshot straight draw: one rank fills the gap, 4 cards';
-          return { kind: 'outs', q: 'How many outs do you have to make a straight or better?', hero: h, board: b, opts: opts, ans: String(o.outs),
-            why: 'You have ' + type + '. That gives <b>' + o.outs + ' outs</b>. Rule of 4 and 2: on the flop, outs × 4 ≈ your % to hit by the river (' + Math.min(100, o.outs * 4) + '%); with one card to come, outs × 2 (' + o.outs * 2 + '%).' };
+          return numQ(o.outs, '', [4, 6, 7, 8, 9, 12, 15].map(function (x) { return [x, { 4: 'Four is one rank: a gutshot.', 8: 'Eight is two ranks: an open-ended straight draw.', 9: 'Nine is one suit: a flush draw.' }[x] || 'Count again: 9 for a flush draw, 4 for each rank that finishes a straight, and no card twice.']; }).concat(o.fl && o.st ? [[o.fl + o.st, 'You counted the cards that make both twice.']] : []), { exact: true, only: [4, 6, 7, 8, 9, 12, 15], kind: 'outs', q: 'How many outs do you have to make a straight or better?', hero: h, board: b,
+            why: 'You have ' + type + '. That gives <b>' + o.outs + ' outs</b>. Rule of 4 and 2: on the flop, outs × 4 ≈ your % to hit by the river (' + Math.min(100, o.outs * 4) + '%); with one card to come, outs × 2 (' + o.outs * 2 + '%).' });
         }
       }
       return GEN.name();
@@ -355,9 +354,8 @@ var PK = (function () {
         why: 'About <b>' + Math.round(e * 100) + '%</b>. You have ' + CAT[cat(evalHand(h.concat(b)))].toLowerCase() + ' right now' + (outsInfo(h, b).outs >= 4 ? ', plus a draw' : '') + '. Any pair is usually ahead of a random hand; top pair or better is strong; nothing at all is usually under 40%.' };
     },
     texture: function () {
-      var b = deal(3), info = texture(b);
-      var opts = ['Wet: many draws, bet bigger or check', 'Dry: few draws, small bets work', 'Paired: pairs beat most hands', 'Monotone: flush already possible'];
-      var ans = info.mono ? opts[3] : info.paired ? opts[2] : info.wet ? opts[0] : opts[1];
+      var opts = ['Wet: straight and flush draws around', 'Dry: hardly any draws to worry about', 'Paired: trips and full houses about', 'Monotone: a flush is already there'], want = pick(opts), b, info, ans, t = 0; // each kind equally often
+      do { b = deal(3); info = texture(b); ans = info.mono ? opts[3] : info.paired ? opts[2] : info.wet ? opts[0] : opts[1]; } while (ans !== want && t++ < 400);
       return { kind: 'texture', q: 'Read the flop. What kind of board is this?', hero: null, board: b, opts: shuffle(opts.slice()), ans: ans,
         why: info.why + ' Wet boards favor big bets or checks because many turn cards change who is ahead; dry boards let a small bet do the job.' };
     },
@@ -374,17 +372,21 @@ var PK = (function () {
         why: s[0] + ' opens ' + s[2] + '. Chen scores here: ' + hands.map(function (h, i) { return handLabel(h) + '=' + scores[i]; }).join(', ') + '; the cutoff for this seat is about ' + s[1] + '. Pairs, big cards, suited and connected hands score higher.' };
     },
     threebet: function () {
-      var h = deal(2), c = chen(h), pos = pick([['Button', 'cutoff'], ['Big blind', 'button'], ['Cutoff', 'hijack']]);
-      var ans = c >= 10 ? '3-bet' : (c >= 6 || (su(h[0]) === su(h[1]) && Math.max(rk(h[0]), rk(h[1])) >= 12)) ? 'Call' : 'Fold';
-      if (pos[0] === 'Big blind' && ans === 'Fold' && c >= 4) ans = 'Call';
+      var h, c, ans, t = 0, pos = pick([['Button', 'cutoff'], ['Big blind', 'button'], ['Cutoff', 'hijack']]), want = pick(['3-bet', 'Call', 'Fold']); // each answer equally often
+      do {
+        h = deal(2); c = chen(h); ans = c >= 10 ? '3-bet' : (c >= 6 || (su(h[0]) === su(h[1]) && Math.max(rk(h[0]), rk(h[1])) >= 12)) ? 'Call' : 'Fold';
+        if (pos[0] === 'Big blind' && ans === 'Fold' && c >= 4) ans = 'Call';
+      } while (ans !== want && t++ < 400);
       return { kind: 'threebet', q: 'The <b>' + pos[1] + '</b> opens to 2.5bb. You are in the <b>' + pos[0] + '</b>. What now?', hero: h, board: [], opts: ['3-bet', 'Call', 'Fold'], ans: ans,
         why: handLabel(h) + ' (Chen ' + c + '). Premiums (QQ+, AK, AQs: Chen 10+) 3-bet for value. Medium pairs, suited broadways and suited connectors call to see a flop' + (pos[0] === 'Big blind' ? ', and the big blind defends wider because you already have money in' : '') + '. Weak offsuit hands fold; against a late-position open you can also 3-bet some of them as bluffs, but master the value game first.' };
     },
     size: function () {
-      var b = deal(3), info = texture(b), spot = pick(['cbet', 'value', 'bluff']);
-      var q, ans, why, opts = ['Small (1/3 pot)', 'Medium (2/3 pot)', 'Large (pot or more)', 'Check'];
+      var b = deal(3), info = texture(b), spot = pick(['cbet', 'cbet', 'value', 'bluff', 'check']), wet = Math.random() < .5;
+      for (var t = 0; t < 200 && info.wet !== wet; t++) { b = deal(3); info = texture(b); }
+      var q, ans, why, opts = ['Small (1/3 pot)', 'Medium (2/3 pot)', 'Large (pot or more)', 'None (check)'];
       if (spot === 'cbet') { q = 'You raised preflop, one caller, flop comes. You have an overpair. Standard c-bet size?'; ans = info.wet ? opts[1] : opts[0]; why = info.why + ' ' + (info.wet ? 'On wet boards bet bigger: you deny equity to draws and get paid while you are ahead.' : 'On dry boards a small bet gets folds from air and calls from weaker pairs at the lowest price.'); }
       else if (spot === 'value') { q = 'River. You have the nuts and they have shown strength all hand. Best size?'; ans = opts[2]; why = 'When they are strong and you are stronger, go big. A pot-size or overbet value bet gets the most from a hand that will call anyway.'; }
+      else if (spot === 'check') { q = pick(['River, you act last. You have middle pair. Worse hands would fold to a bet and only better ones would call. What size?', 'Flop, you act last with a small pair and no draw. Nothing worse calls, and you’d hate to face a raise. What size?', 'River. You hold second pair against someone who only calls with top pair or better. What size?']); ans = opts[3]; why = 'A bet needs worse hands to call or better hands to fold. Here neither happens, so check and see the cards for free.'; }
       else { q = 'River bluff on a scary board where their hand is probably medium strength. Which size pressures them most?'; ans = opts[1]; why = 'Medium hands call small bets. A two-thirds pot bet asks them to be right 30% of the time, enough to fold many bluff-catchers. Going huge risks too much for the same fold rate.'; }
       return { kind: 'size', q: q, hero: null, board: spot === 'cbet' ? b : null, opts: shuffle(opts.slice()), ans: ans, why: why };
     },
@@ -405,27 +407,27 @@ var PK = (function () {
     },
     exploit: function () {
       var S = [
-        ['A player calls every bet to the river with any pair.', 'Value bet thinner and never bluff them', 'Bluff them more', 'Fold more against them', 'Check back your strong hands'],
-        ['A player raises nearly every hand preflop and fires every flop.', 'Call down lighter and let them bluff into your medium hands', 'Fold until you have aces', '3-bet only premiums', 'Play more hands from early position'],
-        ['A player only enters pots with premium hands and folds to most bets.', 'Steal their blinds and fold when they raise', 'Call their raises with weak hands', 'Bluff them after they show strength', 'Slow-play against them'],
-        ['A player checks their strong hands to trap and bets their weak ones.', 'Bet into their checks for value less often; call their bets more', 'Always fold to their bets', 'Bet big into their checks', 'Never check behind'],
-        ['A player tilts and triples their bet size after losing a big pot.', 'Tighten up and let them pay you off with strong hands', 'Bluff them immediately', 'Leave the table', 'Match their aggression with any two cards']
+        ['A player calls every bet to the river with any pair.', 'Value bet thinner and never bluff them', 'Bluff more rivers and value bet less', 'Fold more hands and wait for the nuts', 'Check strong hands and call their bets'],
+        ['A player raises nearly every hand preflop and fires every flop.', 'Call down lighter and let them bluff into your medium hands', 'Fold medium hands and wait for a set before you put chips in', 'Bluff-raise the flop often, since they can’t have it each time', 'Limp more hands early and check-fold when you miss the flop'],
+        ['A player only enters pots with premium hands and folds to most bets.', 'Steal their blinds and fold when they raise', 'Call their raises and bluff the scary rivers', 'Limp their blinds and re-raise when they raise', 'Slow-play big hands and let them do the betting'],
+        ['A player checks their strong hands to trap and bets their weak ones.', 'Bet into their checks for value less often; call their bets more', 'Bet into their checks for value more often; fold to their bets', 'Bet big when they check so they pay for draws; raise their bets', 'Check when they check until the river; fold when they bet it'],
+        ['A player tilts and triples their bet size after losing a big pot.', 'Tighten up and let them pay you off with strong hands', 'Loosen up and bluff while they can’t think straight', 'Raise bigger each time so they back down and cool off', 'Avoid their pots until the bets come back to normal']
       ];
       var s = pick(S);
       return { kind: 'exploit', q: s[0] + ' Best adjustment?', hero: null, board: null, opts: shuffle(s.slice(1)), ans: s[1], why: 'Exploitation means doing the opposite of what their mistake invites. ' + s[1] + '. Against balanced opponents play closer to theory; against these players, lean into their leak.' };
     },
     concept: function () {
       var Q = [
-        ['Why is the button the best seat?', ['You act last after the flop', 'You get better cards', 'You pay no blinds', 'You see a card early'], 0, 'Acting last means you see what everyone does before you decide. More information = better decisions.'],
-        ['You have the best hand on the river. Should you bet?', ['Yes, so worse hands can pay you', 'No, check to be safe', 'Only if you have the nuts', 'Only if they checked twice'], 0, 'A value bet makes worse hands pay you. Checking a strong hand leaves money on the table.'],
-        ['When is a bluff most likely to work?', ['Against a tight player on a scary board', 'Against a player who calls everything', 'When you’ve shown weakness all hand', 'Whenever you have nothing'], 0, 'Bluffs need folds. Tight players fold more, and scary boards (flush or straight cards) make your story believable.'],
-        ['What is “tilt”?', ['Playing worse because you’re upset', 'A big all-in move', 'A slow-play', 'A tell'], 0, 'Tilt is emotion taking over. Pros quit or take a break when they feel it.'],
-        ['Good bankroll rule for cash games?', ['Keep 20–30 buy-ins for your stake', 'Bring your whole savings', 'One buy-in is enough', 'Double up or quit'], 0, 'A deep bankroll survives normal bad luck so you can keep playing your best.'],
-        ['Standard preflop open size?', ['About 2.5–3 big blinds', 'Exactly 1 big blind', 'All-in', '10 big blinds'], 0, 'Around 2.5–3x is big enough to take control and small enough to risk little when you fold.'],
-        ['Why fold hands like K8 offsuit from early position?', ['They lose to better kings and are hard to play', 'They never win', 'Kings are bad', 'You should always raise them'], 0, 'Offsuit, weak-kicker hands get dominated: when you hit, someone with a better kicker often beats you.'],
-        ['What is a semi-bluff?', ['Betting with a draw that can still improve', 'Betting half pot', 'Bluffing on the river', 'Calling with nothing'], 0, 'You can win right away if they fold, and you can still hit your draw if they call. Two ways to win.'],
-        ['You face a pot-sized bet. What % do you need to call?', ['33%', '50%', '25%', '20%'], 0, 'Pot P, bet P: you call P to win 3P. P / 3P = 33%.'],
-        ['Their bet is half the pot. What % do you need?', ['25%', '33%', '50%', '10%'], 0, 'Pot 100, bet 50: call 50 to win 200. 50 / 200 = 25%.']
+        ['Why is the button the best seat?', ['You act last after the flop', 'You act first before the flop', 'You post the smallest blind', 'You can re-raise twice a hand'], 0, 'Acting last means you see what everyone does before you decide. More information = better decisions.'],
+        ['You have the best hand on the river. Should you bet?', ['Yes, so worse hands can pay you', 'Yes, so better hands will fold', 'No, so the pot stays smaller', 'No, so they can’t raise you off'], 0, 'A value bet makes worse hands pay you. Checking a strong hand leaves money on the table.'],
+        ['When is a bluff most likely to work?', ['Against a tight player on a scary board', 'Against a loose player on a dry board', 'Against a caller who hates being bullied', 'Against two players in a big pot'], 0, 'Bluffs need folds. Tight players fold more, and scary boards (flush or straight cards) make your story believable.'],
+        ['What is “tilt”?', ['Playing worse because you’re upset', 'Betting big because you’re ahead', 'Checking a strong hand to trap them', 'Giving away your hand by your face'], 0, 'Tilt is emotion taking over. Pros quit or take a break when they feel it.'],
+        ['Good bankroll rule for cash games?', ['Keep 20–30 buy-ins for your stake', 'Keep 3–5 buy-ins for your stake', 'Keep 8–10 buy-ins for your stake', 'Keep 200 buy-ins for your stake'], 0, 'A deep bankroll survives normal bad luck so you can keep playing your best.'],
+        ['Standard preflop open size?', ['About 2.5–3 big blinds', 'About 1–1.5 big blinds', 'About 4.5–5 big blinds', 'About 7–8 big blinds'], 0, 'Around 2.5–3x is big enough to take control and small enough to risk little when you fold.'],
+        ['Why fold hands like K8 offsuit from early position?', ['They lose to better kings and are hard to play', 'They win small pots and lose the button to you', 'They are ahead now but scare away weaker kings', 'They make straights that lose to better flushes'], 0, 'Offsuit, weak-kicker hands get dominated: when you hit, someone with a better kicker often beats you.'],
+        ['What is a semi-bluff?', ['Betting with a draw that can still improve', 'Betting half the pot instead of all of it', 'Betting a made hand that draws can still beat', 'Calling with a draw to bluff on the next card'], 0, 'You can win right away if they fold, and you can still hit your draw if they call. Two ways to win.'],
+        ['You face a pot-sized bet. What % do you need to call?', ['33%', '50%', '25%', '40%'], 0, 'Pot P, bet P: you call P to win 3P. P / 3P = 33%.'],
+        ['Their bet is half the pot. What % do you need?', ['25%', '33%', '50%', '20%'], 0, 'Pot 100, bet 50: call 50 to win 200. 50 / 200 = 25%.']
       ];
       var lv = stt().level;
       var pool = EXTRA_CONCEPTS.filter(function (x) { return Math.abs(x[0] - lv) <= 2; });
@@ -480,6 +482,34 @@ var PK = (function () {
   function tally(kind, credit) { var p = stt(); p.total++; if (credit === 1) p.right++; p.kinds = p.kinds || {}; var k = p.kinds[kind] || { ok: 0, n: 0 }; k.n++; k.ok += credit; p.kinds[kind] = k; }
 
   // ---------- UI pieces ----------
+  // The answer part of a question, inside #ob: a box to type in when the answer is a number, choices for the rest.
+  // done(credit, said): 1, 0.5 (picked from the choices after getting stuck) or 0. Gives back a function that ends the question (time's up).
+  function qBox(v, q, done, test) {
+    var el = $('#ob', v), over = false;
+    function end(credit, why, b) {
+      if (over) return; over = true;
+      $$('[data-i]', el).forEach(function (x) { if (q.opts[+x.dataset.i] === q.ans) x.classList.add('right'); else if (x === b) x.classList.add('wrong'); });
+      done(credit, why || '');
+    }
+    function list(half) {
+      el.innerHTML = (half ? '<p class="small mute">Right from here counts half. Try to rule out the wrong ones instead of guessing.</p>' : '') + '<div class="list">' + q.opts.map(function (o, i) { return '<button class="btn opt" data-i="' + i + '">' + o + '</button>'; }).join('') + App.idkBtn('i') + '</div>';
+      $$('[data-i]', el).forEach(function (b) { b.onclick = function () { end(q.opts[+b.dataset.i] === q.ans ? half ? .5 : 1 : 0, '', b); }; });
+    }
+    if (!q.num) { list(); return function () { end(0); }; }
+    el.innerHTML = MK.typeHTML(q.num, false, test ? 'I don’t know' : 'I’m stuck: show choices (half credit)');
+    var inp = $('#ans', el), hint = $('#hint', el);
+    function check() {
+      if (over) return; var said = inp.value.trim(), g = said ? ML.gradeNum(q.num, said) : null;
+      if (!g || g.bad) { hint.hidden = false; hint.textContent = g ? 'Type one number, like 12.5.' : 'Type something first. A rough try beats a blank.'; return; }
+      try { inp.blur(); } catch (e) {}
+      el.innerHTML = '<p class="small mute">Your answer: ' + App.esc(said) + '</p>'; end(g.ok ? 1 : 0, g.ok ? '' : 'You said <b>' + App.esc(said) + '</b>; it’s <b>' + ML.show(q.num.a, q.num.u) + '</b>. ' + App.esc(g.why) + ' ');
+    }
+    inp.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); check(); } }; $('#chk', el).onclick = check;
+    $('#stuck', el).onclick = function () { if (over) return; if (test) { el.innerHTML = ''; end(0, 'The answer: <b>' + ML.show(q.num.a, q.num.u) + '</b>. '); } else list(true); };
+    return function () { end(0); };
+  }
+  var OB = '<div id="ob" style="display:grid;gap:10px"></div><div id="fb"></div>';
+  function kws(q) { return KW([q.q].concat(q.num ? [] : q.opts)); }
   function cardHTML(c, opts) {
     opts = opts || {};
     if (c == null) return '<span class="pcard back' + (opts.big ? ' big' : '') + '"></span>';
@@ -521,7 +551,7 @@ var PK = (function () {
   function KW(texts, max) { return typeof GL !== 'undefined' && GL.keyWords ? GL.keyWords(texts, 'Poker', max) : ''; }
   function drills() {
     App.screen('Poker drills', function (v) {
-      var p = stt(), q, answered, tmr = null, left = 0, count = 0;
+      var p = stt(), q, out, timeUp, tmr = null, left = 0, count = 0;
       v.innerHTML = '<div class="row"><span class="pill acc" id="lv"></span><span class="pill" id="sk"></span><span class="grow"></span><span class="mono small" id="tm"></span></div><div class="bar"><i id="pb"></i></div><div id="qa"></div>';
       function head() {
         $('#lv', v).textContent = 'Lv ' + p.level + ' ' + title(p.level);
@@ -529,7 +559,7 @@ var PK = (function () {
         $('#pb', v).style.width = (p.streak / 5 * 100) + '%';
       }
       function next() {
-        clearInterval(tmr); answered = false; head();
+        clearInterval(tmr); out = false; head();
         var types = typesFor(p.level);
         if (p.wrongRun >= 2 && p.level > 1) types = typesFor(p.level - 1); // ease off after misses
         p.kinds = p.kinds || {};
@@ -538,8 +568,8 @@ var PK = (function () {
         if (!p.seen[type]) { p.seen[type] = 1; App.save(); intro(type); return; }
         q = GEN[type]();
         draw();
-        var t = timerFor(p.level);
-        if (t) { left = t; $('#tm', v).textContent = left + 's'; tmr = setInterval(function () { left--; var el = $('#tm', v); if (el) el.textContent = left + 's'; if (left <= 0) { clearInterval(tmr); answer(null); } }, 1000); }
+        var t = timerFor(p.level); if (t && q.num) t += 6; // typing takes a moment
+        if (t) { left = t; $('#tm', v).textContent = left + 's'; tmr = setInterval(function () { left--; var el = $('#tm', v); if (el) el.textContent = left + 's'; if (left <= 0) { out = true; timeUp(); } }, 1000); }
         else $('#tm', v).textContent = '';
       }
       function intro(type) {
@@ -553,18 +583,16 @@ var PK = (function () {
         if (q.hero) html += '<div class="seat">' + cardsHTML(q.hero, { big: true }) + '<span class="nm">You</span></div>';
         html += '</div>';
         if (!q.hero && !(q.board && q.board.length)) html = '';
-        $('#qa', v).innerHTML = html + '<h3>' + q.q + '</h3>' + KW([q.q].concat(q.opts)) + '<div class="list">' + q.opts.map(function (o, i) { return '<button class="btn opt" data-i="' + i + '">' + o + '</button>'; }).join('') + App.idkBtn('i') + '</div><div id="fb"></div>';
-        $$('[data-i]', v).forEach(function (b) { b.onclick = function () { answer(q.opts[+b.dataset.i], b); }; });
+        $('#qa', v).innerHTML = html + '<h3>' + q.q + '</h3>' + kws(q) + OB;
+        timeUp = qBox(v, q, answer);
       }
-      function answer(o, btn) {
-        if (answered) return; answered = true; clearInterval(tmr);
-        var ok = o === q.ans;
-        tally(q.kind, ok ? 1 : 0); if (ok) { p.streak++; p.wrongRun = 0; } else { p.streak = 0; p.wrongRun++; }
+      function answer(credit, why) {
+        clearInterval(tmr);
+        tally(q.kind, credit); if (credit) { p.wrongRun = 0; if (credit === 1) p.streak++; } else { p.streak = 0; p.wrongRun++; } // half credit keeps the streak where it is
         var up = false;
         if (p.streak >= 5) { p.level++; p.streak = 0; up = true; App.celebrate('level'); }
         App.save();
-        $$('[data-i]', v).forEach(function (b) { if (q.opts[+b.dataset.i] === q.ans) b.classList.add('right'); else if (b === btn) b.classList.add('wrong'); });
-        $('#fb', v).innerHTML = App.coachHTML(ok ? 'right' : 'wrong', (o === null ? 'Time’s up. ' : '') + q.why) +
+        $('#fb', v).innerHTML = App.coachHTML(credit === 1 ? 'right' : credit ? 'half' : 'wrong', (out ? 'Time’s up. ' : '') + why + q.why) +
           (up ? App.coachHTML('info', '<b>Level up! You’re now level ' + p.level + ' (' + title(p.level) + ').</b> ' + (timerFor(p.level) ? 'Questions are now timed: ' + timerFor(p.level) + 's.' : 'New question types are mixed in.')) + (typeof WZ !== 'undefined' ? WZ.card('level', true) : '') : '') +
           '<button class="btn primary" id="nx" style="width:100%">Next</button>';
         head();
@@ -632,18 +660,12 @@ var PK = (function () {
       function ask() {
         if (n >= N) return finish();
         var q = GEN[c.types[n % c.types.length]]();
-        $('#qa', v).innerHTML = '<div class="row"><span class="pill acc">' + (n + 1) + ' / ' + N + '</span><span class="pill">' + right + ' right</span></div>' + qTable(q) + '<h3>' + q.q + '</h3>' + KW([q.q].concat(q.opts)) + '<div class="list">' + q.opts.map(function (o, k) { return '<button class="btn opt" data-i="' + k + '">' + o + '</button>'; }).join('') + App.idkBtn('i') + '</div><div id="fb"></div>';
-        var done = false;
-        $$('[data-i]', v).forEach(function (b) {
-          b.onclick = function () {
-            if (done) return; done = true;
-            var ok = q.opts[+b.dataset.i] === q.ans, p = stt(); if (ok) right++;
-            tally(q.kind, ok ? 1 : 0); App.save();
-            $$('[data-i]', v).forEach(function (x) { if (q.opts[+x.dataset.i] === q.ans) x.classList.add('right'); else if (x === b) x.classList.add('wrong'); });
-            $('#fb', v).innerHTML = App.coachHTML(ok ? 'right' : 'wrong', q.why) + '<button class="btn primary" id="nx" style="width:100%">' + (n + 1 >= N ? 'See result' : 'Next') + '</button>';
-            $('#nx', v).onclick = function () { n++; ask(); };
-            $('#nx', v).scrollIntoView({ block: 'nearest' });
-          };
+        $('#qa', v).innerHTML = '<div class="row"><span class="pill acc">' + (n + 1) + ' / ' + N + '</span><span class="pill">' + right + ' right</span></div>' + qTable(q) + '<h3>' + q.q + '</h3>' + kws(q) + OB;
+        qBox(v, q, function (credit, why) {
+          right += credit; tally(q.kind, credit); App.save();
+          $('#fb', v).innerHTML = App.coachHTML(credit === 1 ? 'right' : credit ? 'half' : 'wrong', why + q.why) + '<button class="btn primary" id="nx" style="width:100%">' + (n + 1 >= N ? 'See result' : 'Next') + '</button>';
+          $('#nx', v).onclick = function () { n++; ask(); };
+          $('#nx', v).scrollIntoView({ block: 'nearest' });
         });
         $('#qa', v).scrollIntoView({ block: 'start' });
       }
@@ -1177,18 +1199,12 @@ var PK = (function () {
         if (i >= order.length || miss >= 2) return done();
         var q = GEN[order[i]]();
         var html = q.hero ? '<div class="table" style="border-radius:22px">' + (q.vill ? '<div class="seat"><span class="nm">Villain</span>' + cardsHTML(q.vill) + '</div>' : '') + (q.board && q.board.length ? cardsHTML(q.board) : '') + '<div class="seat">' + cardsHTML(q.hero, { big: true }) + '<span class="nm">You</span></div></div>' : '';
-        v.innerHTML = '<div class="row"><span class="pill acc">Placement ' + (i + 1) + ' / ' + order.length + '</span><span class="pill">' + INTRO[order[i]][0] + '</span></div>' + html + '<h3>' + q.q + '</h3><div class="list">' + q.opts.map(function (o, k) { return '<button class="btn opt" data-k="' + k + '">' + o + '</button>'; }).join('') + App.idkBtn('k') + '<button class="btn ghost" data-k="-1">Not sure</button></div><div id="fb"></div>';
-        var done1 = false;
-        $$('[data-k]', v).forEach(function (b) {
-          b.onclick = function () {
-            if (done1) return; done1 = true;
-            var ok = +b.dataset.k >= 0 && q.opts[+b.dataset.k] === q.ans;
-            if (ok) passed = i + 1; else miss++;
-            $$('[data-k]', v).forEach(function (x) { if (q.opts[+x.dataset.k] === q.ans) x.classList.add('right'); else if (x === b) x.classList.add('wrong'); });
-            $('#fb', v).innerHTML = App.coachHTML(ok ? 'right' : 'wrong', q.why) + '<button class="btn primary" id="nx" style="width:100%">Next</button>';
-            $('#nx', v).onclick = function () { i++; ask(); };
-          };
-        });
+        v.innerHTML = '<div class="row"><span class="pill acc">Placement ' + (i + 1) + ' / ' + order.length + '</span><span class="pill">' + INTRO[order[i]][0] + '</span></div>' + html + '<h3>' + q.q + '</h3>' + OB;
+        qBox(v, q, function (ok, why) {
+          if (ok) passed = i + 1; else miss++;
+          $('#fb', v).innerHTML = App.coachHTML(ok ? 'right' : 'wrong', why + q.why) + '<button class="btn primary" id="nx" style="width:100%">Next</button>';
+          $('#nx', v).onclick = function () { i++; ask(); };
+        }, true);
       }
       function done() {
         var p = stt(); p.placed = 1;
@@ -1234,18 +1250,12 @@ var PK = (function () {
         if (lv > 12 || missHere >= 2) return done();
         var types = typesFor(lv), fresh = types.filter(function (t) { return !usedT[lv + t]; }), t = pick(fresh.length ? fresh : types); usedT[lv + t] = 1; n++;
         var q = GEN[t]();
-        v.innerHTML = '<div class="row"><span class="pill acc">Baseline · level ' + lv + '</span><span class="pill">' + INTRO[t][0] + '</span><span class="grow"></span><span class="small mute">' + n + '</span></div>' + qTable(q) + '<h3>' + q.q + '</h3>' + KW([q.q].concat(q.opts)) + '<div class="list">' + q.opts.map(function (o, k) { return '<button class="btn opt" data-k="' + k + '">' + o + '</button>'; }).join('') + App.idkBtn('k') + '</div><div id="fb"></div>';
-        var answered = false;
-        $$('[data-k]', v).forEach(function (b) {
-          b.onclick = function () {
-            if (answered) return; answered = true;
-            var ok = +b.dataset.k >= 0 && q.opts[+b.dataset.k] === q.ans;
-            $$('[data-k]', v).forEach(function (x) { if (q.opts[+x.dataset.k] === q.ans) x.classList.add('right'); else if (x === b) x.classList.add('wrong'); });
-            $('#fb', v).innerHTML = App.coachHTML(ok ? 'right' : 'wrong', q.why) + '<button class="btn primary" id="nx" style="width:100%">Next</button>';
-            $('#nx', v).onclick = function () { if (ok) { cleared = lv; lv++; missHere = 0; } else missHere++; ask(); };
-            $('#nx', v).scrollIntoView({ block: 'nearest' });
-          };
-        });
+        v.innerHTML = '<div class="row"><span class="pill acc">Baseline · level ' + lv + '</span><span class="pill">' + INTRO[t][0] + '</span><span class="grow"></span><span class="small mute">' + n + '</span></div>' + qTable(q) + '<h3>' + q.q + '</h3>' + kws(q) + OB;
+        qBox(v, q, function (ok, why) {
+          $('#fb', v).innerHTML = App.coachHTML(ok ? 'right' : 'wrong', why + q.why) + '<button class="btn primary" id="nx" style="width:100%">Next</button>';
+          $('#nx', v).onclick = function () { if (ok) { cleared = lv; lv++; missHere = 0; } else missHere++; ask(); };
+          $('#nx', v).scrollIntoView({ block: 'nearest' });
+        }, true);
       }
       function done() {
         var P = stt(); P.course = P.course || {};

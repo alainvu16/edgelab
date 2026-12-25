@@ -1,6 +1,6 @@
 // ===================== WORDS AND QUICK MATH for LEARN =====================
 // Quick Math: the questions and mistakes math.js already makes, typed instead of picked. Words: the meaning is shown, you come up with the word.
-// Both have a baseline test (LN.baseline runs it). Word Duel and the timed Quick Math rounds stay as they are.
+// Both have a baseline test (LN.baseline runs it). The Quick Math rounds (math.js) use the same questions and the same screen, some with a clock.
 (function () {
   var esc = App.esc;
   function shuffle(a) { return a.map(function (x) { return [Math.random(), x]; }).sort(function (x, y) { return x[0] - y[0]; }).map(function (x) { return x[1]; }); }
@@ -26,15 +26,15 @@
     ['recover', 'Getting back to even', 3, 'change frac', '%', 'After a loss you have less money working. The gain you need is the loss ÷ what’s left: down 20% needs 25%.']
   ];
   var MU = {}, MLV = {}, MNAME = {}; M.forEach(function (x) { MU[x[0]] = x[4]; MLV[x[0]] = x[2]; MNAME[x[0]] = x[1]; });
-  function mathQ(id, aim) {
-    var d = ML.fromMM(id, MU[id])(Math.max(1, Math.min(5, Math.round(aim)))), whole = /^(mul|add|div|sq)$/.test(id);
+  function mathQ(id, aim, q) { // q: a question math.js already made (the Quick Math rounds)
+    var d = ML.fromMM(id, MU[id], q)(Math.max(1, Math.min(5, Math.round(aim)))), whole = /^(mul|add|div|sq)$/.test(id);
     return Object.assign(d, { id: id, q: esc(d.q), exact: whole, minus: id === 'change' || id === 'updown', full: ML.show(d.a, d.u), steps: d.steps.map(esc), stepsTitle: 'How to work it out' });
   }
   LN.add('math', {
     title: 'Quick Math', perDay: 3, ext: 'math',
     ideas: M.map(function (x) { return { id: x[0], name: x[1], lv: x[2], needs: x[3] ? x[3].split(' ') : [], teach: x[5] }; }),
     aim: function () { return Math.max(1, Math.min(5, MM.st().lv || 1)); },
-    make: function (id, qi, aim) { return mathQ(id, aim); },
+    make: function (id, qi, aim, m, q) { return mathQ(id, aim, q); },
     record: function (d, credit) { var m = MM.st(); m.n++; if (credit === 1) m.ok++; },
     test: {
       n: 12, mins: 3, intro: ['12 questions. They get harder when you’re right and easier when you miss.', 'Do them in your head and type the answer. No clock.', '“I don’t know” is fine: it places you where you’ll learn it.'],
