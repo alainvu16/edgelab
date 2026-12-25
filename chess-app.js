@@ -579,7 +579,7 @@ var CZ = (function () {
           var d = l.drills[+b.dataset.k];
           if (d[0] === 'p') puzzles({ id: d[1] });
           if (d[0] === 'o') openingDrill(OPBYID[d[1]]);
-          if (d[0] === 'g') play(d[1], 'w');
+          if (d[0] === 'g') { var L = live(); if (L && L.lv === d[1]) play(L.lv, L.my, L.casual, true); else play(d[1], 'w'); }
           if (d[0] === 'r') puzzles({});
           if (d[0] === 'e') endgame(d[1]);
         };
@@ -858,23 +858,40 @@ var CZ = (function () {
       var color = 'w', mode = 'coach';
       $$('[data-m]', v).forEach(function (b) { b.onclick = function () { mode = b.dataset.m; $$('[data-m]', v).forEach(function (x) { x.setAttribute('aria-pressed', x === b); }); $('#mdnote', v).textContent = mode === 'coach' ? 'Coached: every move graded, wins count toward the ladder.' : 'Just play: no grades during the game, any bot, nothing at stake. A summary comes at the end if you want it.'; }; });
       $$('[data-c]', v).forEach(function (b) { b.onclick = function () { color = b.dataset.c; $$('[data-c]', v).forEach(function (x) { x.setAttribute('aria-pressed', x === b); }); }; });
-      $('#bl', v).innerHTML = BOTS.map(function (b) {
+      var L = live();
+      $('#bl', v).innerHTML = (L ? '<button class="item" id="cont"><span class="grow"><span class="t">Finish your game with ' + BOTS[L.lv - 1].name + '</span><br><span class="s">Move ' + (Math.floor(L.h.length / 2) + 1) + '. Starting a new one replaces it.</span></span><span class="end">›</span></button>' : '') + BOTS.map(function (b) {
         var open = b.lv <= c.botLevel;
         return '<button class="item' + (open ? '' : ' locked') + (b.lv < c.botLevel ? ' done' : '') + '" data-b="' + b.lv + '"><span class="grow"><span class="t">' + b.lv + '. ' + b.name + '</span><br><span class="s">Plays like ' + b.elo + '</span></span><span class="end">' + (b.lv < c.botLevel ? '✓ beaten' : open ? 'play ›' : 'locked') + '</span></button>';
       }).join('');
+      if (L) $('#cont', v).onclick = function () { play(L.lv, L.my, L.casual, true); };
       $$('[data-b]', v).forEach(function (b) { b.onclick = function () { var lv = +b.dataset.b; if (mode === 'casual' || lv <= st().botLevel) play(lv, color === 'r' ? (Math.random() < .5 ? 'w' : 'b') : color, mode === 'casual'); }; });
       $$('[data-m]', v).forEach(function (b) { var prev = b.onclick; b.onclick = function () { prev(); $$('[data-b]', v).forEach(function (x) { x.classList.toggle('locked', mode !== 'casual' && +x.dataset.b > st().botLevel); }); }; });
     });
   }
-  function play(lv, my, casual) {
+  // the game you left half-played (App.S.chess.live), or null. A damaged one is dropped
+  function live() {
+    var c = st(), L = c.live; if (!L) return null;
+    try { var g = new Chess(); if (!BOTS[L.lv - 1] || (L.my !== 'w' && L.my !== 'b') || !Array.isArray(L.h) || !L.h.length || !L.h.every(function (m) { return typeof m === 'string' && g.move(m); }) || g.game_over()) throw 0;
+      L.log = (Array.isArray(L.log) ? L.log : []).filter(function (a) { return a && typeof a.grade === 'string' && isFinite(a.loss) && typeof a.text === 'string'; }); return L; } catch (e) { delete c.live; return null; }
+  }
+  // the game for today's plan and Play now: the one you left, else the next bot, with the other colour each time
+  function game() {
+    var c = st(), L = live(), b = BOTS[L ? L.lv - 1 : c.botLevel - 1] || BOTS[0];
+    return { label: L ? 'Finish your chess game' : 'Play chess: ' + b.name + ' bot', why: L ? 'You’re on move ' + (Math.floor(L.h.length / 2) + 1) + ' against ' + b.name + '.' : 'A real game. The coach speaks up when a move costs you.', target: 1,
+      go: function () { var N = live(); if (N) return play(N.lv, N.my, N.casual, true); play(b.lv, c.lastMy === 'w' ? 'b' : 'w'); } };
+  }
+  function play(lv, my, casual, resume) {
     var bot = BOTS[lv - 1];
     App.screen(bot.name + ' bot' + (casual ? ' · just play' : ''), function (v) {
-      var g = new Chess(), busy = false, over = false, log = [];
+      var g = new Chess(), busy = false, over = false, log = [], L = resume ? live() : null; resume = true; st().lastMy = my; // drawn again after a side trip: the same game goes on
+      if (L) { L.h.forEach(function (m) { g.move(m); }); log = L.log; } else delete st().live;
       v.innerHTML = '<div class="row"><span class="pill acc">You: ' + (my === 'w' ? 'White' : 'Black') + '</span><span class="pill">Bot Lv ' + lv + ' ' + bot.elo + '</span>' + (casual ? '' : '<span class="pill" id="rt"></span>') + '</div>' +
         '<div id="bd"></div><div id="watch"></div><div id="co"></div><div id="op" class="small mute"></div><div class="moves" id="mv"></div>' +
         '<div class="btns" id="bt"><button class="btn" id="hn">Hint</button><button class="btn" id="tb">Take back</button><button class="btn ghost" id="rs">Resign</button></div>' + (casual ? '' : '<button class="btn sm ghost" id="ind" style="width:100%"></button>');
       var co = $('#co', v), opEl = $('#op', v), cst = st(); if (cst.ind === undefined) cst.ind = true;
-      var assisted = false; // any hint, take-back or best-move indicator makes the game unrated (practice)
+      var bd = $('#bd', v), gone = function () { return !bd.isConnected; }; // you left: nothing moves on without you
+      function keep() { if (over || g.game_over()) return; st().live = { lv: lv, my: my, casual: !!casual, help: assisted || 0, h: g.history(), log: log.map(function (a) { return { grade: a.grade, loss: a.loss, text: a.loss > 50 ? a.text : '' }; }) }; App.save(); }
+      var assisted = L && typeof L.help === 'string' ? esc(L.help) : false; // any hint, take-back or best-move indicator makes the game unrated (practice)
       function ratedPill(why) { if (why) assisted = assisted || why; var p0 = v.querySelector('#rt'); if (p0) p0.textContent = assisted ? 'Unrated · ' + assisted : 'Rated'; }
       var B = mount($('#bd', v), g, { flip: my === 'b', canMove: function () { return !busy && !over && g.turn() === my; }, onMove: onMove });
       // Oct 18 (Alain: "indicators to show proper moves"): when on, your best move is marked every turn (piece ring + green dot) with the reason
@@ -885,12 +902,10 @@ var CZ = (function () {
         App.engine({ game: 'chess', op: 'best', fen: fen, depth: 3, ms: 700 }).then(function (r) {
           if (over || !cst.ind || g.fen() !== fen || !r || !r.move) return;
           B.ui.hint = { from: r.move.from, to: r.move.to }; B.render(); ratedPill('indicator on');
-          var sg = v.querySelector('#sg'); if (!sg) { sg = document.createElement('div'); sg.id = 'sg'; $('#watch', v).before(sg); }
-          sg.innerHTML = App.coachHTML('info', '<b>Best move: ' + esc(r.move.san) + '</b> (ringed piece → green dot): ' + idea(fen, r.move.san) + '.');
+          $('#sg', v).innerHTML = '<b>Best move: ' + esc(r.move.san) + '</b> (ringed piece → green dot): ' + idea(fen, r.move.san) + '.';
         });
       }
-      if (!casual) { indLabel(); v.querySelector('#ind').onclick = function () { cst.ind = !cst.ind; App.save(); indLabel(); if (cst.ind) indicate(); else { B.ui.hint = null; B.render(); var sg = v.querySelector('#sg'); if (sg) sg.innerHTML = ''; } }; }
-      co.innerHTML = casual ? '' : App.coachHTML('info', 'Your move. Use the checklist: their threats, your checks and captures, then safety.');
+      if (!casual) { indLabel(); v.querySelector('#ind').onclick = function () { cst.ind = !cst.ind; App.save(); indLabel(); if (cst.ind) indicate(); else { B.ui.hint = null; B.render(); $('#sg', v).innerHTML = ''; } }; }
       function moveList() {
         var h = g.history(), html = '', qi = 0;
         for (var k = 0; k < h.length; k++) {
@@ -903,9 +918,10 @@ var CZ = (function () {
       }
       function onMove(mv) {
         var before = g.fen(); var r = g.move(mv); if (!r) return;
-        B.ui.last = { from: r.from, to: r.to }; B.ui.hint = null; B.render(); busy = true; $('#watch', v).innerHTML = ''; if (v.querySelector('#sg')) v.querySelector('#sg').innerHTML = '';
+        B.ui.last = { from: r.from, to: r.to }; B.ui.hint = null; B.render(); busy = true; keep(); $('#watch', v).innerHTML = '';
         co.innerHTML = casual ? '' : '<div class="thinking">Coach is checking your move</div>'; opEl.textContent = '';
         analyse(before, r.san).then(function (a) {
+          if (gone()) return;
           log.push(a);
           if (!casual && a.kind && a.grade !== 'best' && a.grade !== 'good' && a.grade !== 'inacc') {
             var cc = st(); cc.err[a.kind]++;
@@ -913,9 +929,9 @@ var CZ = (function () {
             var mn = g.history().length / 2, pieces = g.board().reduce(function (n, row) { return n + row.filter(function (p) { return p && p.type !== 'p' && p.type !== 'k'; }).length; }, 0);
             cc.phase[mn <= 12 ? 'opening' : pieces <= 6 ? 'endgame' : 'middlegame']++;
           }
-          App.save();
+          keep(); App.save();
           if (over) return;
-          if (!casual) { co.innerHTML = App.coachMove(a.grade, a.text, null, !!assisted); moveList(); }
+          if (!casual) { co.innerHTML = App.coachPlay(a.grade, a.text, !!assisted); moveList(); }
           if (g.game_over()) return end();
           later(botMove, 150);
         });
@@ -924,19 +940,19 @@ var CZ = (function () {
         opEl.innerHTML = '<span class="thinking">Bot is thinking</span>';
         var before = g.fen();
         App.engine({ game: 'chess', op: 'best', fen: before, depth: bot.depth, noise: bot.noise, ms: bot.ms }).then(function (res) {
-          if (over) return;
+          if (over || gone()) return;
           var r = g.move(res.move.san);
           B.ui.last = { from: r.from, to: r.to }; B.render();
           var t = threat(g.fen());
           opEl.innerHTML = casual ? 'Bot played <b>' + esc(r.san) + '</b>.' : 'Bot played <b>' + esc(r.san) + '</b>: ' + idea(before, r.san, 'their', 'your') + '.' + (t && t.gain >= 300 ? ' <b>Careful: it now threatens your ' + N[t.t] + '.</b> Check it.' : '');
-          busy = false; if (!casual) { moveList(); showWatch(); indicate(); }
+          busy = false; keep(); if (!casual) { moveList(); showWatch(); indicate(); }
           if (g.game_over()) end();
         });
       }
       function showWatch() {
         var w = $('#watch', v); if (casual || over || g.game_over()) { w.innerHTML = ''; return; }
         var cues = watchCues(g.fen());
-        w.innerHTML = '<div class="panel" style="gap:4px;padding:10px 12px"><span class="eyebrow">Pay attention to</span>' + cues.map(function (c) { return '<div class="small">' + c + '</div>'; }).join('') + '</div>';
+        w.innerHTML = App.tips(cues.map(function (c) { return '<p class="small">' + c + '</p>'; }).join('') + '<p class="small" id="sg"></p>');
       }
       function end() {
         over = true; busy = false;
@@ -945,8 +961,9 @@ var CZ = (function () {
         finish(res);
       }
       function finish(res) {
-        var c = st(); over = true;
+        var c = st(), T = res === 'w' ? 'You won' : res === 'l' ? 'The bot won' : 'A draw'; over = true; delete c.live; $('#watch', v).innerHTML = '';
         if (casual) {
+          App.gameOver('chess', T, 'A game just for fun. Nothing counted.');
           c.casual = c.casual || { w: 0, l: 0, d: 0 }; c.casual[res]++; App.save();
           var accs0 = log.map(function (a) { return 100 * Math.exp(-a.loss / 300); }), acc0 = accs0.length ? Math.round(accs0.reduce(function (x, y) { return x + y; }, 0) / accs0.length) : 0;
           if (res === 'w') App.celebrate('chess');
@@ -963,6 +980,8 @@ var CZ = (function () {
         var rateNote = rr ? 'Rating ' + rr.before + ' → <b>' + rr.after + '</b> (' + (rr.delta >= 0 ? '+' : '') + rr.delta + '). ' : 'Not rated: ' + assisted + '. Turn the best-move indicator off and skip hints and take-backs for a rated game. ';
         var accs = log.map(function (a) { return 100 * Math.exp(-a.loss / 300); });
         var acc = accs.length ? Math.round(accs.reduce(function (x, y) { return x + y; }, 0) / accs.length) : 0;
+        var was = (c.acc || []).slice(-5), avg = was.length ? Math.round(was.reduce(function (x, y) { return x + y; }, 0) / was.length) : 0;
+        App.gameOver('chess', T, 'Accuracy ' + acc + '%' + (avg && acc > avg ? ', up from your usual ' + avg + '%.' : '.'));
         c.acc = (c.acc || []).concat([acc]).slice(-20);
         var lvUp = res === 'w' && lv === c.botLevel && lv < MAXLV && ((c.winsAt || {})[lv] || 0) + 1 >= winsNeeded(lv);
         if (res === 'w') App.celebrate(lvUp ? 'level' : 'chess');
@@ -991,11 +1010,12 @@ var CZ = (function () {
         if (busy || over) return; ratedPill('take-back used');
         if (g.turn() === my && g.history().length >= 2) { g.undo(); g.undo(); log.pop(); }
         else if (g.turn() !== my && g.history().length) { g.undo(); log.pop(); }
-        B.ui.last = null; B.ui.hint = null; B.render(); moveList(); co.innerHTML = App.coachHTML('info', 'Taken back. Your move.'); opEl.textContent = ''; indicate();
+        B.ui.last = null; B.ui.hint = null; B.render(); moveList(); co.innerHTML = App.coachHTML('info', 'Taken back. Your move.'); opEl.textContent = ''; if (g.history().length) keep(); else { delete st().live; App.save(); } showWatch(); indicate();
       };
       $('#rs', v).onclick = function () { if (!over) { co.innerHTML = ''; finish('l'); } };
       ratedPill();
-      if (my === 'b') { busy = true; botMove(); } else { showWatch(); indicate(); }
+      if (L) { if (!casual) moveList(); opEl.textContent = 'Your game, where you left it.'; }
+      if (g.turn() !== my) { busy = true; botMove(); } else { showWatch(); indicate(); }
     });
   }
 
@@ -1074,7 +1094,7 @@ var CZ = (function () {
     if (nl >= 0) out.push({ label: 'Chess lesson: ' + LESSONS[nl].t, why: 'Next step in your curriculum.', go: function () { lesson(nl); }, quota: 3, w: 1.3 });
     if (repLines().length && repDue().length) out.push({ label: 'Repertoire test', why: repDue().length + ' of your opening lines are due. You don’t know which sideline is coming.', go: repTest, quota: 1, w: 1.2 });
     out.push({ label: 'Chess puzzles', why: 'Rated puzzles pitched just above your level (' + c.rating + ').', go: function () { puzzles({}); }, quota: 5, w: 1.5 });
-    out.push({ label: 'Coached game vs ' + BOTS[c.botLevel - 1].name, why: 'Every move graded. Wins unlock the next bot.', go: function () { play(c.botLevel, Math.random() < .5 ? 'w' : 'b'); }, quota: 1, w: 1 });
+    out.push({ label: 'Coached game vs ' + BOTS[c.botLevel - 1].name, why: 'Every move graded. Wins unlock the next bot.', go: function () { game().go(); }, quota: 1, w: 1 });
     var eg = Object.keys(ENDG).filter(function (k) { return !(c.endg || {})[k]; })[0];
     if (eg && c.rating >= 850) out.push({ label: 'Endgame: ' + ENDG[eg].t, why: ENDG[eg].goalText + '.', go: function () { endgame(eg); }, quota: 1, w: .8 });
     var op = OPS.slice().sort(function (a, b) { return (c.open[a.id] || 0) - (c.open[b.id] || 0); })[0];
@@ -1119,6 +1139,6 @@ var CZ = (function () {
       App.baselineReport('chess');
     }
   }
-  App.reg('chess', { home: home, place: place, baseline: baseline, report: report, quick: quick });
-  return { st: st, BYID: BYID, N: N, mount: mount, boardHTML: boardHTML, ratePuzzle: ratePuzzle, flipTurn: flipTurn, baseline: baseline, pieceSVG: pieceSVG, idea: idea, analyse: analyse, threat: threat, ALL: ALL, LESSONS: LESSONS, estElo: estElo, creativePool: creativePool, watchCues: watchCues, puzzles: puzzles, lesson: lesson, lessonDone: lessonDone, lessonOpen: lessonOpen, play: play, playMenu: playMenu, endgame: endgame, endgameMenu: endgameMenu, openings: openings, openingDrill: openingDrill, vision: vision, OPS: OPS, BOTS: BOTS, ENDG: ENDG };
+  App.reg('chess', { home: home, place: place, baseline: baseline, report: report, quick: quick, game: game });
+  return { live: live, st: st, BYID: BYID, N: N, mount: mount, boardHTML: boardHTML, ratePuzzle: ratePuzzle, flipTurn: flipTurn, baseline: baseline, pieceSVG: pieceSVG, idea: idea, analyse: analyse, threat: threat, ALL: ALL, LESSONS: LESSONS, estElo: estElo, creativePool: creativePool, watchCues: watchCues, puzzles: puzzles, lesson: lesson, lessonDone: lessonDone, lessonOpen: lessonOpen, play: play, playMenu: playMenu, endgame: endgame, endgameMenu: endgameMenu, openings: openings, openingDrill: openingDrill, vision: vision, OPS: OPS, BOTS: BOTS, ENDG: ENDG };
 })();
