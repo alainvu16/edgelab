@@ -14,6 +14,7 @@ mktcards.js    first-time topic cards.  mktdata.js, tapedata.js: market data, re
 momentum.js, macro.js, tape.js, tonebot.js   Momentum Lab, Macro Desk, Tape School, ToneBot School
 chess*.js, engine.js, puzzles.js, worker.js  chess.  xq*.js: xiangqi.  poker.js: poker
 edge.js        sharpness per subject, monthly test.  roadmap.js: path to an edge
+spelling.js    Words tab: hear a word, type it, see the letters you missed. The word list, its traps and its review days (App.S.spell)
 glossary.js, glossmore.js, respell.js, wisdom.js, sages.js   words and sourced quotes
 math.js, think.js, street.js, streetdata.js, popmix.js        quick games and pop-ups
 future.css     the optional Mission console look
