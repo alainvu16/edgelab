@@ -16,6 +16,9 @@
     ['end', 'Endgame: mate in two', 3, 'two', 'With few pieces left, first take squares away from the general, then check. Remember the generals can’t face each other on an open file: yours guards that whole line.']
   ];
   function state(p) { return { b: p.b.slice(), turn: p.turn, hist: [], ply: 0 }; }
+  function hits(s, m) { // the best thing (not the general) the piece attacks from its new point
+    var u = after(s, m); u.turn = s.turn; return E.pseudo(u, s.turn).filter(function (x) { return x.f === m.t && x.cap && x.cap[1] !== 'K'; }).sort(function (a, b) { return VAL[b.cap[1]] - VAL[a.cap[1]]; })[0];
+  }
   function after(s, m) { var t = E.clone(s); E.make(t, m); return t; }
   function same(a, b) { return a.f === b.f && a.t === b.t; }
   // why it's mate: what stops the general on each point it could step to
@@ -32,8 +35,8 @@
     var s = state(p), m = p.sol[0], pc = s.b[m.f][1];
     if (p.kind === 'mate') { var z = after(s, m); return E.inCheck(z, z.turn) ? 'mate' + pc : 'none'; } // out of moves without a check: a fine win, but it teaches another idea
     if (p.kind === 'mate2') return p.end ? 'end' : 'two';
-    if (!s.b[m.t]) return 'fork';
-    return E.legal(after(s, Object.assign({}, m, { cap: s.b[m.t] }))).some(function (x) { return x.t === m.t; }) ? 'up' : 'free';
+    if (!s.b[m.t]) return hits(s, m) ? 'fork' : 'none';
+    return E.legal(after(s, Object.assign({}, m, { cap: s.b[m.t] }))).some(function (x) { return x.t === m.t; }) ? (VAL[s.b[m.t][1]] > VAL[pc] ? 'up' : 'none') : 'free'; // an even trade teaches neither
   }
   function pools() {
     if (POOL) return POOL; POOL = { danger: [] };
@@ -82,7 +85,7 @@
   function puzzle(id, qi, aim) {
     var p = view(qi), s = state(p), two = p.kind === 'mate2', stage = 0, B, busy = false, locked = false, miss = null, first = p.sol[0], pos0 = E.clone(s);
     var d = { kind: 'board', puzzle: p, verb: 'You played', full: said(s, first), stepsTitle: 'How it works' };
-    var t0 = after(s, first), hit = p.kind === 'win' && !s.b[first.t] ? E.pseudo(Object.assign(E.clone(t0), { turn: p.turn }), p.turn).filter(function (x) { return x.f === first.t && x.cap && x.cap[1] !== 'K'; }).sort(function (a, b) { return VAL[b.cap[1]] - VAL[a.cap[1]]; })[0] : null;
+    var t0 = after(s, first), hit = p.kind === 'win' && !s.b[first.t] ? hits(s, first) : null;
     d.steps = ['<b>' + said(s, first) + '</b>. ' + (p.kind === 'mate' ? mateWhy(t0) : two ? 'They have ' + E.legal(t0).length + ' legal answer' + (E.legal(t0).length === 1 ? '' : 's') + ', and you have a checkmate after every one.' : up(XQ.xIdea(s, first)) + '.' + (hit ? ' It also hits the ' + NM[hit.cap[1]] + ' on ' + XQ.sqName(hit.t) + ', and they can’t save everything.' : ''))];
     if (two) { var t1 = after(pos0, first), r1 = E.legal(t1)[0]; if (r1) { var t2 = after(t1, r1), m2 = XQ.mateIn1(t2)[0]; if (m2) d.steps.push('If they answer ' + said(t1, r1) + ', <b>' + said(t2, m2) + '</b>. ' + mateWhy(after(t2, m2))); } }
     d.q = (p.turn === 'r' ? 'Red' : 'Black') + ' to move. ' + (aim >= 3 ? 'Find the best move.' : p.kind === 'win' ? 'Win material.' : 'Find checkmate' + (two ? ' in two moves' : ' in one move') + '.');
