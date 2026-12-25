@@ -110,6 +110,9 @@ var BJ = (function () {
     return start;
   }
   function below(d, t) { var p = d.bust; for (var k = 17; k < t; k++) p += d[k]; return p; }
+  function factsHTML(cs, up) { // for someone stuck: what each side risks, not which button is right
+    var d = dealer(up), x = total(cs), u = up === 11 ? 'an ace' : 'a ' + up; return '<p><b>Two facts to decide with</b></p><p>Showing ' + u.replace('a 8', 'an 8') + ', the dealer goes over 21 ' + pc(d.bust) + ' of the time and ends on 17 to 21 the rest.</p><p>' + (x.soft ? 'One more card can’t take you over, because your ace can count 1.' : 'One more card takes you over ' + pc(bustP(x.t)) + ' of the time.') + '</p>';
+  }
   function oddsHTML(o, did, b) {
     return '<div class="bjodds">' + Object.keys(o).sort(function (x, y) { return o[y] - o[x]; }).map(function (k) { return '<div class="' + (k === b ? 'best' : k === did ? 'did' : '') + '"><span>' + DO[k] + (k === did ? ' (you)' : '') + '</span><b>' + per100(o[k]) + '</b></div>'; }).join('') + '</div><p class="foot" style="padding:0">What each choice wins or loses on average, per $100 bet.</p>';
   }
@@ -121,7 +124,7 @@ var BJ = (function () {
     return '<div class="table bjt"><div class="seat"><span class="nm">Dealer <span class="chips">' + (hidden ? 'shows ' + (val(d[0]) === 11 ? 'an ace' : val(d[0])) : said(d)) + '</span></span><div class="cards">' + d.map(function (c, i) { return card(c, hidden && i); }).join('') + '</div></div>' +
       '<div class="bjhands">' + hands.map(function (h, i) { return '<div class="seat' + (at >= 0 && hands.length > 1 ? (i === at ? ' on' : ' off') : '') + '"><div class="cards">' + h.c.map(function (c) { return card(c); }).join('') + '</div><span class="nm">' + (hands.length > 1 ? 'Hand ' + (i + 1) : 'You') + ' <span class="chips">' + said(h.c) + '</span>' + (tag ? tag(h, i) : '') + '</span></div>'; }).join('') + '</div></div>';
   }
-  function btnsHTML(can) { return '<div class="bjbtns">' + ['H', 'S', 'D', 'P'].filter(function (k) { return k === 'H' || k === 'S' || can[k]; }).map(function (k) { return '<button class="btn" data-do="' + k + '">' + DO[k] + '</button>'; }).join('') + '</div><button class="btn ghost sm" id="bjstuck">I’m stuck: show the odds (half credit)</button>'; }
+  function btnsHTML(can) { return '<div class="bjbtns">' + ['H', 'S', 'D', 'P'].filter(function (k) { return k === 'H' || k === 'S' || can[k]; }).map(function (k) { return '<button class="btn" data-do="' + k + '">' + DO[k] + '</button>'; }).join('') + '</div><button class="btn ghost sm" id="bjstuck">I’m stuck: show the facts (half credit)</button>'; }
 
   // ---------- one choice, judged. Used by Play and Practice ----------
   function judge(cs, up, can, did, stuck, later) { // later: practice does the grading itself
@@ -137,7 +140,7 @@ var BJ = (function () {
   function wire(v, cs, up, can, act) {
     var stuck = false;
     $$('[data-do]', v).forEach(function (b) { b.onclick = function () { act(b.dataset.do, stuck); }; });
-    $('#bjstuck', v).onclick = function () { stuck = true; var d = document.createElement('div'); d.className = 'panel'; d.innerHTML = oddsHTML(worth(cs, up, can)); this.replaceWith(d); };
+    $('#bjstuck', v).onclick = function () { stuck = true; var d = document.createElement('div'); d.className = 'panel'; d.innerHTML = factsHTML(cs, up); this.replaceWith(d); };
   }
 
   // ---------- Practice: 10 spots, chosen for you ----------
@@ -150,9 +153,9 @@ var BJ = (function () {
     }
     out = out.filter(function (x) { return x.key !== lastKey[id]; }).concat(out).sort(function (a, b) { return a.gap - b.gap; }); // a retest never repeats the same numbers when it can
     var fresh = out.filter(function (x) { return x.key !== lastKey[id]; }); if (fresh.length) out = fresh;
-    var x = aim === 0 ? out[out.length - 1] : aim === 2 ? out[0] : pickOf(out); lastKey[id] = x.key; return x;
+    var x = aim === 0 ? out[out.length - 1] : aim === 2 ? out[0] : pickOf(out); lastKey[id] = x.key; return dealt = x;
   }
-  var lastKey = {};
+  var lastKey = {}, dealt = null;
   // ---------- Play: real shuffles against the dealer ----------
   function drawCard(h) { // from a full 6-deck shoe, minus the cards already on this table
     var used = {}; h.d.concat.apply(h.d, h.p.map(function (x) { return x.c; })).forEach(function (c) { used[c] = (used[c] || 0) + 1; });
@@ -206,7 +209,7 @@ var BJ = (function () {
       v.innerHTML = (res ? '<div class="hsres ' + (res.units > 0 ? 'up' : res.units < 0 ? 'dn' : '') + '" style="padding:0"><span class="v">' + (h.bet ? (res.net > 0 ? '+' : '') + HS.usd(res.net) : res.units > 0 ? 'You win' : res.units < 0 ? 'Dealer wins' : 'Push') + '</span>' + (h.bet ? '<span class="k">Bankroll ' + HS.bank() + '</span>' : '') + '<p>' + esc(res.say) + '</p></div>' : '') +
         tableHTML(h.d, on, h.p, on ? h.i : -1, function (x, i) { return h.bet ? ' <span class="betchip">' + HS.usd(h.bet * x.x) + '</span>' : res && h.p.length > 1 ? ' <span class="betchip">' + (res.r[i] > 0 ? 'won' : res.r[i] < 0 ? 'lost' : 'push') + '</span>' : ''; }) +
         (on ? btnsHTML(can) + (note ? verdictHTML(note) : '') : (h.bad.length ? h.bad.map(function (j) { return j.full ? verdictHTML(j.full) : ''; }).join('') : '') + '<button class="btn primary big" id="bjagain">Deal again' + (st().bet && HS.on() ? ', ' + HS.usd(HS.stakes()[st().bet - 1].stake) : '') + '</button><button class="btn ghost" id="bjbet">Change the bet</button>');
-      if (res) { $('#bjagain', v).onclick = function () { start(st().bet); }; $('#bjbet', v).onclick = function () { h = null; draw(v); }; return; }
+      if (res) { $('#bjagain', v).onclick = function () { App.checkpoint(function () { start(st().bet); }); }; $('#bjbet', v).onclick = function () { h = null; draw(v); }; return; }
       wire(v, h.p[h.i].c, val(h.d[0]), can, function (did, stuck) {
         note = judge(h.p[h.i].c, val(h.d[0]), can, did, stuck); if (note.id || !note.right) h.n++; if (!note.right) h.bad.push({ cost: Math.round(note.cost * 1e4) / 1e4, full: note });
         act(h, did); after(); draw(v); if (res) $('#main').scrollTop = 0;
@@ -222,5 +225,5 @@ var BJ = (function () {
   }
   function wireBets(v, go) { $$('[data-stake]', v).forEach(function (b) { b.onclick = function () { go(+b.dataset.stake); }; }); }
 
-  return { screen: L.screen, st: st, worth: worth, best: best, dealer: dealer, idea: idea, spot: spot, why: why, total: total, IDEAS: IDEAS, ORDER: L.ORDER, deal: deal, act: act, advance: advance, settle: settle, natural: natural, isBJ: isBJ, canDo: canDo, val: val, judge: judge, queue: L.queue, finish: finish, grade: grade, pairOf: pairOf };
+  return { screen: L.screen, st: st, worth: worth, best: best, dealer: dealer, idea: idea, spot: spot, why: why, total: total, IDEAS: IDEAS, ORDER: L.ORDER, deal: deal, act: act, advance: advance, settle: settle, natural: natural, isBJ: isBJ, canDo: canDo, val: val, judge: judge, queue: L.queue, finish: finish, grade: grade, pairOf: pairOf, dealt: function () { return dealt; } };
 })();
