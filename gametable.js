@@ -33,7 +33,7 @@ var GT = (function () {
   }
 
   function play(T, replace) {
-    var b = T.L.st(), G = b.game, said = '', note = null, timer = null, hold = 0, fast = false, moved = null; if (!G) { G = b.game = fresh(); App.save(); }
+    var b = T.L.st(), G = b.game, said = '', note = null, timer = null, hold = 0, fast = false, moved = null, count = 0; if (!G) { G = b.game = fresh(); App.save(); }
     function lv() { return Math.max(1, Math.min(8, Math.floor(b.lv) + (Math.random() < b.lv % 1 ? 1 : 0))); }
     function fresh() { var x = T.create(lv, b); x.miss = []; x.dec = [0, 0]; return x; }
     App.screen(T.name, function (v) { paint(v); }, { replace: replace, full: true });
@@ -41,9 +41,12 @@ var GT = (function () {
     function grade(j) { if (!j || j.trivial) return; T.L.grade(j.id, j.credit); G.dec[1]++; G.dec[0] += j.credit; note = { c: j.credit, id: j.id, t: j.credit === 1 ? j.good || 'Good choice' : j.credit ? 'Close, but there was better' : 'There was better', why: j.why }; if (!j.credit && G.miss.length < 20) G.miss.push({ g: j.gap || 0, t: j.why }); }
     function after(v, t, h) { if (t) said = t; hold = h || (T.hold ? T.hold(G) : 0); if (T.done(G)) over(); if (T.mine(G) || T.done(G)) App.save(); paint(v); }
     function over() { var up = T.level(G) * (b.rounds < 6 ? 2 : 1), was = Math.floor(b.lv); b.rounds++; b.lv = Math.max(1, Math.min(8, b.lv + up)); moved = Math.floor(b.lv) - was; if (T.win(G) >= 0) { b.games++; if (T.win(G) === 0) { b.wins++; App.celebrate('win'); } b.game = null; } }
-    function me(a, v) { // the slow coaches think after your move is on the screen, so tapping never feels stuck
+    function me(a, v) { if (T.solo) return alone(a, v); // the slow coaches think after your move is on the screen, so tapping never feels stuck
       note = null; if (!T.slow) { grade(T.coach(G, a)); return after(v, T.apply(G, a)); } var was = copy(G), t = T.apply(G, a); if (T.done(G)) { grade(T.coach(was, a)); return after(v, t); }
       said = t || said; hold = -1; App.save(); paint(v); setTimeout(function () { if (!live(v)) return; grade(T.coach(was, a)); hold = 0; after(v, ''); }, 40);
+    }
+    function alone(a, v) { // one player: the coach thinks in the background, and never holds up the next tap
+      var was = copy(G), t = T.apply(G, a), turn = ++count; note = null; after(v, t || ' '); if (a.undo || a.quit) return; setTimeout(function () { var j = T.coach(was, a); if (T.done(G) || !live(v)) return; grade(j); if (note && turn === count && note.c < 1) { App.save(); paint(v); } }, 60);
     }
     function bots(v) { clearTimeout(timer); if (hold < 0) return; timer = setTimeout(function () { if (!document.contains(v)) return; if (hold) { hold = 0; if (T.unhold) T.unhold(G); return paint(v); } if (!live(v) || T.mine(G) || T.done(G)) return; after(v, T.bot(G)); }, fast ? 60 : hold || T.pace || 700); } // tap the line to speed up
     function paint(v) {

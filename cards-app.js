@@ -209,5 +209,5 @@ var CG = (function () {
     }
     function row(k, x) { return '<div class="cell"><span class="grow">' + k + '</span><span class="end">' + x + '</span></div>'; }
   }
-  return { T: { spades: SP, hearts: HT, daihinmin: DHG }, play: play, spot: spot, judge: judge, judgeBid: judgeBid, gameOK: gameOK, st: st, nm: nm };
+  return { T: { spades: SP, hearts: HT, daihinmin: DHG }, play: play, face: face, names: names, spot: spot, judge: judge, judgeBid: judgeBid, gameOK: gameOK, st: st, nm: nm };
 })();
