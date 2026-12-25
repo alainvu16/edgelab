@@ -387,7 +387,7 @@ var App = (function () {
     opts = opts || {};
     if (opts.replace) stack.pop();
     var top = stack[stack.length - 1]; if (top) top.y = $('#main').scrollTop; if (stack.length === 1) rootY = top.y;
-    stack.push({ title: title, fn: fn, under: !top ? (UNDER[curTab] ? gamesShot : null) : QP.today && stack.length === 1 && homeShot ? homeShot : ghost() });
+    stack.push({ title: title, fn: fn, full: !!opts.full, under: !top ? (UNDER[curTab] ? gamesShot : null) : QP.today && stack.length === 1 && homeShot ? homeShot : ghost() });
     draw();
   }
   var backTap = false; // true only when the person taps the back arrow or swipes (activities also call back() when a round ends)
@@ -415,7 +415,7 @@ var App = (function () {
     // fresh container each screen, so callbacks from an abandoned screen write into a detached node
     var old = $('#view'), view = document.createElement('div'); view.className = 'wrap'; view.id = 'view';
     old.parentNode.replaceChild(view, old);
-    header(top.title, stack.length > 1);
+    header(top.title, stack.length > 1); document.body.classList.toggle('full', !!top.full); // a game that needs the whole screen hides the bottom bar
     top.fn(view); bigTitle();
     if (stack.length === 1) setTimeout(function () { if (stack.length === 1 && !$('#modal').innerHTML && limitDue()) limitSheet(); }, 450); // leaving a side game is a natural pause too
     $('#main').scrollTop = 0;
@@ -1071,7 +1071,7 @@ var App = (function () {
       };
     });
   }
-  var TILE = { mkt: 'mkt', chess: 'chess', poker: 'poker', xq: 'xq', words: 'words', spell: 'spell', math: 'math', quotes: 'quote', street: 'street', think: 'think', books: 'books', pace: 'pace', house: 'house', cards: 'cards', cloud: 'cloud', path: 'path', edge: 'edge' };
+  var TILE = { mkt: 'mkt', chess: 'chess', poker: 'poker', xq: 'xq', words: 'words', spell: 'spell', math: 'math', quotes: 'quote', street: 'street', think: 'think', books: 'books', pace: 'pace', house: 'house', cards: 'cards', catan: 'catan', cloud: 'cloud', path: 'path', edge: 'edge' };
   function tile(k) { return '<span class="tile t-' + k + '" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19"><use href="#i-' + (TILE[k] || 'mkt') + '"/></svg></span>'; }
   function cell(id, k, t, s, end) { return '<button class="cell" ' + id + '>' + tile(k) + '<span class="grow"><span class="t">' + t + '</span>' + (s ? '<span class="s">' + s + '</span>' : '') + '</span>' + (end ? '<span class="end">' + end + '</span>' : '') + CHEV + '</button>'; }
   var CHEV = '<svg class="chev" viewBox="0 0 8 13" width="8" height="13" aria-hidden="true"><path d="M1.5 1.5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
