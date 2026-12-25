@@ -108,7 +108,7 @@ var TK = (function () {
     if (Math.random() < k.slip) return natural(G); var L = moves(G, p); if (L.length === 1) return L[0]; return CS.price(E, G, p, L, k.n, ms || 0)[0].a;
   }
   function passFor(G, p, n) { return CS.price(E, G, p, passes(G.h[p]).map(function (x) { return { p: p, pass: x }; }), n || 12); }
-  function step(G) { if (G.ph === 'pass') { for (var p = 0; p < 4; p++) if (!G.sent[p]) { apply(G, passFor(G, p, CS.skill(G.lv[p]).n)[0].a); return; } } else apply(G, think(G)); }
+  function step(G, ms) { if (G.ph === 'pass') { for (var p = 0; p < 4; p++) if (!G.sent[p]) { apply(G, passFor(G, p, CS.skill(G.lv[p]).n)[0].a); return; } } else apply(G, think(G, ms)); }
   return { QS: QS, su: su, rk: rk, pv: pv, create: create, start: start, legal: legal, beats: beats, winner: winner, apply: apply, natural: natural, think: think, passFor: passFor, passes: passes, bidFor: bidFor, count: count, boss: boss, handScore: handScore, sorted: sorted, step: step, E: E, nTricks: nTricks };
 })();
 if (typeof module !== 'undefined') module.exports = TK;
