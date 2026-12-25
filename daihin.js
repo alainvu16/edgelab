@@ -65,7 +65,9 @@ var DH = (function () {
     copy: function (G) { return { g: G.g, on: G.on, h: [G.h[0].slice(), G.h[1].slice(), G.h[2].slice(), G.h[3].slice()], cur: G.cur, pile: G.pile, idle: G.idle, rank: G.rank.slice(), was: G.was, rev: G.rev, back: G.back, turn: G.turn, sent: G.sent.slice(), out: G.out.slice(), ph: G.ph, score: G.score.slice(), hand: G.hand, win: -1 }; },
     hide: function (G, p) {
       var X = E.copy(G), un = [], fix = {}, sent = G.sent[p], need = [0, 1, 2, 3].map(function (k) { return k === p ? 0 : G.h[k].length; }); if (sent && G.ph === 'play') sent.cs.forEach(function (c) { if (G.h[sent.to].indexOf(c) >= 0) { fix[c] = 1; need[sent.to]--; } });
-      for (var c = 0; c < 53; c++) if (G.h[p].indexOf(c) < 0 && G.out.indexOf(c) < 0 && !fix[c]) un.push(c); var o = CS.spread(un, need, function () { return true; }); for (var k = 0; k < 4; k++) if (k !== p) X.h[k] = o[k]; for (c in fix) X.h[sent.to].push(+c); return X;
+      for (var c = 0; c < 53; c++) if (G.h[p].indexOf(c) < 0 && G.out.indexOf(c) < 0 && !fix[c]) un.push(c); var mine = G.ph === 'swap' ? [0, 1, 2, 3].filter(function (k) { return k !== p && G.sent[k] && G.sent[k].to === p; })[0] : undefined; if (mine !== undefined) { un = un.filter(function (c) { return G.sent[mine].cs.indexOf(c) < 0; }); need[mine] -= G.sent[mine].cs.length; } // the cards you're being paid
+      var o = CS.spread(un, need, function () { return true; }); for (var k = 0; k < 4; k++) if (k !== p) X.h[k] = o[k]; for (c in fix) X.h[sent.to].push(+c);
+      if (G.ph === 'swap') { if (mine !== undefined) X.h[mine] = X.h[mine].concat(G.sent[mine].cs); for (k = 0; k < 4; k++) if (k !== p && k !== mine) { X.h[k] = sorted(X.h[k]); if (G.was[3] === k || G.was[2] === k) X.sent[k] = { to: G.sent[k].to, cs: X.h[k].slice(-G.sent[k].cs.length) }; else X.sent[k] = null; } } return X;
     },
     apply: apply,
     run: function (G) { if (G.ph === 'swap') for (var p = 0; p < 4; p++) if (!G.sent[p]) apply(G, { p: p, cs: gifts(G, p)[0] }); for (var n = 0; G.ph === 'play' && n < 600; n++) apply(G, natural(G)); },

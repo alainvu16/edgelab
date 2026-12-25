@@ -52,6 +52,8 @@ var TK = (function () {
   function spade(G) {
     var p = G.cur, L = legal(G, p), q = (p + 2) % 4; if (L.length === 1) return L[0];
     var team = G.bid[p] + G.bid[q], got = G.won[p] + G.won[q], nil = G.bid[p] === 0 && !G.won[p], want = got < team || team <= 0, side = L.filter(function (c) { return su(c) !== 0; });
+    var foe = [(p + 1) % 4, (p + 3) % 4].filter(function (k) { return G.bid[k] === 0 && !G.won[k]; })[0]; // someone to push off their nil: lead low, and stay under them
+    if (foe !== undefined && !nil) { if (!G.t.length) return low(side.length ? side : L); var w0 = winner(G); if (w0[0] === foe) { var u = L.filter(function (c) { return !beats(G, c, w0[1]); }); if (u.length) return high(u); } else if (G.t.length < 3 && !G.t.some(function (x) { return x[0] === foe; })) return low(L); }
     if (!G.t.length) { if (nil) return low(L); if (want) { var b = (side.length ? side : L).filter(function (c) { return boss(G, p, c); }); if (b.length) return b[CS.rnd(b.length)]; } return low(side.length ? side : L); }
     var w = winner(G), up = L.filter(function (c) { return beats(G, c, w[1]); }), dn = L.filter(function (c) { return !beats(G, c, w[1]); }), pal = w[0] === q, nilPal = G.bid[q] === 0 && !G.won[q];
     if (nil) return dn.length ? (su(dn[0]) === su(G.t[0][1]) ? high(dn) : throwAway(dn)) : low(up);
@@ -79,6 +81,7 @@ var TK = (function () {
       var X = E.copy(G), mine = G.h[p], un = [], fix = {}, c, q = (p + G.dir) % 4, need = [0, 1, 2, 3].map(function (k) { return k === p ? 0 : G.h[k].length; });
       if (G.ph === 'play' && G.sent[p] && G.dir) G.sent[p].forEach(function (x) { if (G.h[q].indexOf(x) >= 0) { fix[x] = 1; need[q]--; } }); // you know where the cards you passed are
       for (c = 0; c < 52; c++) if (mine.indexOf(c) < 0 && G.out.indexOf(c) < 0 && !fix[c]) un.push(c);
+      if (G.ph === 'pass') X.sent = [null, null, null, null];
       var o = CS.spread(un, need, function (k, x) { return !(G.no[k] >> su(x) & 1); }); for (var k = 0; k < 4; k++) if (k !== p) X.h[k] = o[k]; for (c in fix) X.h[q].push(+c); return X;
     },
     apply: apply,
@@ -99,7 +102,7 @@ var TK = (function () {
   // how many tricks a hand really takes, and how often none, playing it out n times
   function tricksOf(G, p, n, nil) { var t = []; for (var i = 0; i < n; i++) { var X = E.hide(G, p); for (var k = 0; k < 4; k++) if (X.bid[k] < 0) X.bid[k] = k === p ? (nil ? 0 : count(X.h[p])) : count(X.h[k]); X.ph = 'play'; X.cur = (G.dealer + 1) % 4; E.run(X); t.push(X.won[p]); } return t; }
   function bidFor(G, p, n) { // the best bid, and what nil would do
-    var t = tricksOf(G, p, n), z = tricksOf(G, p, n, true), m = CS.mean(t), nil = z.filter(function (x) { return !x; }).length / n; return { bid: Math.max(1, Math.round(m - .15)), mean: m, nil: nil, go: nil * 200 - 100 > m * 10 + 5 };
+    var t = tricksOf(G, p, n), z = tricksOf(G, p, n, true), m = CS.mean(t), nil = z.filter(function (x) { return !x; }).length / n; return { bid: Math.max(1, Math.round(m - .15)), mean: m, nil: nil, go: nil * 200 - 100 > m * 10 + 25 };
   }
   function moves(G, p) { return legal(G, p); }
   function think(G, ms) { // what the seat to move does, at its level. For passing, call with G.cur set to the seat

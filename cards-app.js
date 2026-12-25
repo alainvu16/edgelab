@@ -34,7 +34,7 @@ var CG = (function () {
       if (id === 'bags') return wins(G, b) && !G.t.length ? 'You’ve made your bid, so lead something small and let them have it.' : wins(G, b) ? '' : 'You’ve made your bid. ' + nm(b) + ' loses this trick, and that’s what you want now.';
       if (id === 'lead') return TK.boss(G, ME, b) ? 'Nothing higher than ' + nm(b) + ' is left in the suit, so only a spade can take it.' : TK.rk(b) < 8 ? nm(b) + ' gives away the least, and you keep your strong cards for later.' : '';
       if (id === 'pal') return wins(G, b) ? 'Your partner has it for now, with ' + nm(TK.winner(G)[1]) + ', but that could still be beaten.' : 'Your partner already has it with ' + nm(TK.winner(G)[1]) + '. Beating them spends a card and gains no trick.';
-      if (id === 'cut') return TK.su(b) === 0 && wins(G, b) ? 'You have no ' + suitLed(G) + ', so ' + nm(b) + ' can take the trick.' : 'You don’t have to trump. ' + nm(b) + ' is a card you can spare.';
+      if (id === 'cut') return TK.su(b) === 0 && wins(G, b) ? 'You have no ' + suitLed(G) + ', so ' + nm(b) + ' can take the trick.' : TK.su(b) === 0 ? 'You can’t win this one, and ' + nm(b) + ' is the card you can spare.' : 'You don’t have to trump. ' + nm(b) + ' is a card you can spare.';
       return wins(G, b) ? (m !== b && wins(G, m) ? 'Both win for now, but ' + nm(b) + ' is the better one to spend.' : nm(b) + ' beats ' + nm(TK.winner(G)[1]) + ', and your side needs the trick.') : 'This trick isn’t worth fighting for, so play ' + nm(b) + ' and keep the rest.';
     },
     level: function (G) { return G.gain[0].pts > G.gain[1].pts ? .3 : -.3; },
@@ -53,7 +53,7 @@ var CG = (function () {
     ask: function (G, id) { return { duck: 'Which card do you play?', take: 'Everything you have takes this for now. Which card?', lead: 'Your lead. Which card?', dump: 'You’re out of ' + (G.t.length ? suitLed(G) : 'that suit') + '. Which card do you throw?', moon: HT.who[Math.max(0, shooter(G))] + ' has all ' + G.pts[Math.max(0, shooter(G))] + ' points so far. Which card?' }[id]; },
     because: function (G, id, b, m) {
       var q = G.out.indexOf(TK.QS) < 0 && G.h[ME].indexOf(TK.QS) < 0; if (id === 'moon') return HT.who[shooter(G)] + ' is on the way to all 26. Someone else has to take a point to stop it.';
-      if (id === 'duck') return wins(G, b) ? 'Winning this one costs you nothing much, and it gets a high card out of your hand.' : m !== b && wins(G, m) ? nm(b) + ' loses the trick, so whatever lands on it isn’t yours.' : nm(b) + ' is the one to lose with here.';
+      if (id === 'duck') return wins(G, b) ? 'Winning this one costs you nothing much, and it gets a high card out of your hand.' : m !== b && wins(G, m) ? nm(b) + ' loses the trick, so whatever lands on it isn’t yours.' : nm(b) + ' still loses, and ' + (b > m ? 'it’s the more dangerous one to keep.' : 'you may want the higher one later.');
       if (id === 'take') return m !== b && m > b && G.t.length < 3 ? 'With ' + nm(b) + ' someone after you can still take it.' : 'You’re likely to take this either way, so spend the card that would hurt you later.';
       if (id === 'lead') return TK.su(m) === 0 && TK.rk(m) > 9 && q && m !== b ? 'The queen of spades is still out, and she could land on ' + nm(m) + '.' : nm(b) + ' is the lead least likely to win you points.';
       return b === TK.QS ? 'The queen is 13 points, and now she’s somebody else’s.' : TK.su(b) === 0 && q && b > TK.QS ? 'The queen of spades is still out, and ' + nm(b) + ' could be forced to take her.' : nm(b) + ' was the most dangerous card you were holding.';
@@ -83,7 +83,7 @@ var CG = (function () {
       var left = G.h[0].length - (b.cs || []).length, k = b.cs && DH.kind(b.cs), eight = b.cs && G.on.eight && b.cs.some(function (c) { return DH.pw(c) === 5; }); if (b.cs && !left) return 'It puts you out.';
       if (b.cs && b.cs[0] === DH.S3 && b.cs.length === 1 && G.pile && G.pile.r === 13) return 'It’s the one card that beats the joker.'; if (b.cs && k.n === 4 && k.t === 'set' && G.on.rev) return 'Four of a kind turns the order over, and that suits the rest of your hand.';
       if (b.pass) return id === 'rev' ? 'With the order turned over, what you’d spend here is strong now. Keep it.' : 'Winning this pile would cost more than it brings. You can still play later.'; if (eight) return 'An 8 clears the pile, so you lead next.';
-      if (id === 'end') return !G.pile && k.r >= 11 ? 'Play the strong one first, then go out on your lead.' : 'It leaves you closest to going out in one more turn.'; if (!G.pile) return b.cs.length > 1 ? s(b.cs.length, 'card') + ' gone in one turn, and none of them were winning anything alone.' : nm(b.cs[0]) + ' has to go some time, and leading is the only way to lose it.';
+      if (id === 'end') return !G.pile && k.r >= 11 ? 'Play the strong one first, then go out on your lead.' : 'It leaves you closest to going out in one more turn.'; if (!G.pile) return b.cs.length > 1 ? s(b.cs.length, 'card') + ' gone in one turn.' : nm(b.cs[0]) + ' has to go some time, and leading is the only way to lose it.';
       if (id === 'split' && m && m.cs && breaks(G, m)) return names(m.cs) + ' breaks up cards that go together.'; if (id === 'rev') return 'Low is strong now, so check the order before the number.'; return k.r >= 11 ? 'It’s strong enough to win the lead, and your hand can use it.' : 'It’s cheap, and it gets a card out of your hand.';
     },
     level: function (G) { return [.35, .1, -.1, -.35][G.rank.indexOf(0)]; },
@@ -99,7 +99,7 @@ var CG = (function () {
   function label(T, G, a) { return a.pass === 1 ? 'passing' : names(T.cards(a)); }
   function judge(T, G, a, r, n) { // what this play was worth next to the best one. r: prices already worked out, for a practice spot
     var acts = T.acts(G), i; if (!r || !r.some(function (x) { return same(T, x.a, a); })) { if (!acts.some(function (x) { return same(T, x, a); })) acts.push(a); r = CS.price(T.M.E, G, ME, acts, n || 60, 260); }
-    var me = r.filter(function (x) { return same(T, x.a, a); })[0], bar = Math.max(T.T, 2 * me.se), ok = me === r[0] || me.gap <= bar, id = G.ph === 'pass' ? 'pass' : G.ph === 'swap' ? 'swap' : T.sort(G, r[0].a, a), b = ok ? a : r[0].a, credit = ok ? 1 : me.gap < 2.5 * bar ? .5 : 0, k = b === a ? r[0].a : b;
+    var me = r.filter(function (x) { return same(T, x.a, a); })[0], bar = Math.max(T.T, 2 * me.se), ok = me === r[0] || me.gap <= bar, id = G.ph === 'pass' ? 'pass' : G.ph === 'swap' ? 'swap' : T.sort(G, r[0].a, a), b = ok ? a : r[0].a, credit = ok ? 1 : me.gap < 2.5 * T.T ? .5 : 0, k = b === a ? r[0].a : b;
     var cost = 'about ' + near(me.gap) + ' ' + (near(me.gap) === '1' ? T.what[0] : T.what[1]), why = ''; // when it was right, explain what was played; when not, what was better
     if (id === 'pass') why = ok ? 'That pass leaves you about ' + near(Math.max(0, -me.m)) + ' points on average.' : 'Better: ' + names(r[0].a.pass) + '. Your three cost ' + cost + ' more on average.'; else if (id === 'swap') why = ok ? 'Those were holding you back the most.' : 'Better: ' + names(r[0].a.cs) + '. Yours cost ' + cost + ' on average.';
     else why = (ok ? '' : 'Better: ' + label(T, G, r[0].a) + '. ' + GP.cap(label(T, G, a)) + ' cost ' + cost + ' on average. ') + T.because(G, id, b, a);
@@ -132,13 +132,13 @@ var CG = (function () {
     var t0 = Date.now(), back = null, n = 0; while (n++ < 4000) {
       var G = open(T, deal(T, T === DHG ? { eight: 1, three: 1, jack: 1, rev: 1 } : null)); while (G.ph === 'play') {
         if (G.cur === ME && T.maybe[id](G) && Math.random() < .6) { var acts = T.acts(G); if (acts.length > 1 && acts.length < 40) { var r = CS.price(T.M.E, G, ME, acts, 16, 90), wrong = r.filter(function (x) { return x.gap > T.T * 1.3 && x.gap > 2 * x.se; }), fit = T.sort(G, r[0].a) === id;
-          if (fit && wrong.length) { back = G; var q = wrong.length / r.length, late = Date.now() - t0 > 900; if (late || (q >= .34 && (aim === 0 ? q >= .6 && wrong[0].gap > T.T * 2 : aim === 2 ? wrong[0].gap < T.T * 3 : true))) return { G: G, r: CS.price(T.M.E, G, ME, acts, 80, 400) }; } } if (back && Date.now() - t0 > 1300) return { G: back, r: CS.price(T.M.E, back, ME, T.acts(back), 80, 400) }; if (Math.random() < .5) break; }
-        T.M.apply(G, T.M.natural(G)); } if (back) back = back.ph === 'play' && back !== G ? back : null; }
+          if (fit && wrong.length) { back = JSON.parse(JSON.stringify(G)); var q = wrong.length / r.length, late = Date.now() - t0 > 900; if (late || (q >= .34 && (aim === 0 ? q >= .6 && wrong[0].gap > T.T * 2 : aim === 2 ? wrong[0].gap < T.T * 3 : true))) return { G: G, r: CS.price(T.M.E, G, ME, acts, 80, 400) }; } } if (back && Date.now() - t0 > 1300) return { G: back, r: CS.price(T.M.E, back, ME, T.acts(back), 80, 400) }; if (Math.random() < .5) break; }
+        T.M.apply(G, T.M.natural(G)); } }
     return { G: G, r: null };
   }
   function playQ(T, id, x) {
     var G = x.G, res = null, a = null, idea = id; return { id: id, show: function () { return '<h2 class="ctq">' + (G.ph === 'pass' ? 'Which three cards do you pass ' + ['', 'left', 'across', 'right'][G.dir] + '?' : G.ph === 'swap' ? 'You’re ' + (G.was[0] === ME ? 'the richest' : 'second') + '. Which ' + (DH.owed(G, ME) === 1 ? 'card goes' : 'two go') + ' back?' : T.ask(G, id)) + '</h2>' + (G.ph === 'play' ? seats(T, G) + T.table(G) : '') + (res ? handHTML(G, { best: res.credit === 1 ? T.cards(a) : T.cards(res.best), mine: T.cards(a) }) : ''); }, ask: function (v, done) {
-      var d = $$('.gpq', v)[1], half = false; function go(y) { a = y; res = judge(T, G, y, x.r, 80); var c = half ? Math.min(.5, res.credit) : res.credit; done(c, T.L.verdict(idea, c, res.credit === 1 ? (half ? 'Right, for half credit' : 'Right') : res.credit ? 'Close, but there was better' : MISS[res.id] || 'There was better', res.why, true)); }
+      var d = $$('.gpq', v)[1], half = false; function go(y) { a = y; res = judge(T, G, y, x.r, 80); var c = half ? Math.min(.5, res.credit) : res.credit; done(c, T.L.verdict(idea, c, res.credit === 1 ? (half ? 'Right, for half credit' : 'Right') : res.credit ? 'Close, but there was better' : MISS[G.ph === 'play' ? '' : res.id] || 'There was better', res.why, true)); }
       choose(d, T, G, null, go); var b = document.createElement('button'); b.className = 'btn ghost sm'; b.id = 'cgstuck'; b.textContent = 'I’m stuck: show choices (half credit)'; v.appendChild(b);
       b.onclick = function () { half = true; b.remove(); var r = x.r || (x.r = CS.price(T.M.E, G, ME, T.acts(G), 80, 400)), o = CS.shuffle([r[0]].concat(CS.shuffle(r.slice(1)).slice(0, 2))); d.innerHTML = handHTML(G, {}) + '<div class="ctopts">' + o.map(function (y, i) { return '<button class="btn" data-n="' + i + '">' + (y.a.pass === 1 ? 'Pass' : names(T.cards(y.a))) + '</button>'; }).join('') + '</div>'; $$('[data-n]', d).forEach(function (e) { e.onclick = function () { go(o[+e.dataset.n].a); }; }); };
     } };
@@ -155,8 +155,8 @@ var CG = (function () {
   }
   function spot(T, id, aim) {
     if (id === 'count') return countQ(T, aim); if (id === 'bid' || id === 'nil') return bidQ(id, aim); var G, n = 0;
-    if (id === 'pass') { do { G = deal(HT); G.ph = 'pass'; G.dir = [1, 3, 2][CS.rnd(3)]; G.cur = 0; } while (n++ < 60 && G.h[0].filter(function (c) { return TK.rk(c) > 9; }).length < 4); return playQ(T, id, { G: G, r: null }); }
-    if (id === 'swap') { G = deal(DHG, { eight: 1, three: 1, jack: 1, rev: 1 }); G.rank = CS.rnd(2) ? [0, 1, 2, 3] : [1, 0, 3, 2]; DH.start(G); var o = G.sent.map(function (x) { return x; }); o.forEach(function (x, p) { if (x && x.to === ME) { G.h[p] = G.h[p].filter(function (c) { return x.cs.indexOf(c) < 0; }); } }); return playQ(T, id, { G: G, r: null }); }
+    if (id === 'pass' && T === HT) { do { G = deal(HT); G.ph = 'pass'; G.dir = [1, 3, 2][CS.rnd(3)]; G.cur = 0; } while (n++ < 60 && G.h[0].filter(function (c) { return TK.rk(c) > 9; }).length < 4); return playQ(T, id, { G: G, r: null }); }
+    if (id === 'swap') { G = deal(DHG, { eight: 1, three: 1, jack: 1, rev: 1 }); G.rank = CS.rnd(2) ? [0, 1, 2, 3] : [1, 0, 3, 2]; DH.start(G); return playQ(T, id, { G: G, r: null }); }
     return playQ(T, id, find(T, id, aim));
   }
 
@@ -183,7 +183,7 @@ var CG = (function () {
     function fresh() { var x = T.M.create(T.g, { lv: [8, lv(), lv(), lv()], on: T === DHG ? onNow() : null }); x.miss = []; x.dec = [0, 0]; return x; }
     App.screen(T.name, function draw(v) { paint(v); }, { replace: replace, full: true });
     function live(v) { return document.contains(v) && st(T).game === G; }
-    function mark(j, right) { if (j.trivial) return; T.L.grade(j.id, j.credit); G.dec[1]++; G.dec[0] += j.credit; note = { c: j.credit, id: j.id, t: j.credit === 1 ? right : j.credit ? 'Close, but there was better' : MISS[j.id] || 'There was better', why: j.why }; if (!j.credit && G.miss.length < 20) G.miss.push({ g: j.gap || 0, t: j.why }); }
+    function mark(j, right) { if (j.trivial) return; T.L.grade(j.id, j.credit); G.dec[1]++; G.dec[0] += j.credit; note = { c: j.credit, id: j.id, t: j.credit === 1 ? right : j.credit ? 'Close, but there was better' : MISS[G.ph === 'play' ? '' : j.id] || 'There was better', why: j.why }; if (!j.credit && G.miss.length < 20) G.miss.push({ g: j.gap || 0, t: j.why }); }
     function tell(p, a) { return T.who[p] + (a.pass === 1 ? ' passed' : ' played ' + names(T.cards(a))); }
     function act(a, v) { var p = G.cur, w = G.ph; T.M.apply(G, a); after(v, w === 'play' ? tell(p, a) : ''); }
     function after(v, t) { if (t) said = t; if (T !== DHG && G.last && !G.t.length && G.out.length && G.out.length % 4 === 0) { hold = true; said = T.who[G.last.w] + ' took the trick'; } if (G.ph === 'done') over(); if (T.mine(G) || G.ph === 'done') App.save(); paint(v); }
