@@ -202,6 +202,7 @@ var CZ = (function () {
   }
   function listNames(arr, opp) {
     var names = arr.map(function (a) { return a.t === 'k' ? opp + ' king' : opp + ' ' + N[a.t]; });
+    if (names.length === 2 && names[0] === names[1]) return 'two of ' + names[0] + 's';
     return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0];
   }
   // what a move does, in plain words. own/opp = "your"/"their" from the mover's point of view
@@ -604,6 +605,13 @@ var CZ = (function () {
     top.sort(function (a, b) { return weak(b) - weak(a); });
     return top[Math.floor(Math.random() * Math.min(3, top.length))];
   }
+  // one puzzle result: moves your puzzle rating and your record on that theme (also used by learn-chess.js)
+  function ratePuzzle(p, score) {
+    var c = st(); c.rating = App.elo(c.rating, p.r, score, 36); c.peak = Math.max(c.peak || 0, c.rating);
+    App.rate('chess', p.r, score, { weight: 0.3, oppRD: 120, seed: seedR, why: 'puzzle' });
+    c.seen[p.id] = Object.keys(c.seen).length + 1;
+    c.theme = c.theme || {}; var th = c.theme[p.th] || { ok: 0, n: 0 }; th.n++; th.ok += score; c.theme[p.th] = th;
+  }
   function puzzles(opts) {
     var p = opts.id ? BYID[opts.id] : pickPuzzle(opts.creative);
     var g = new Chess(p.fen), step = 0, first = true, busy = false, hints = 0, done = false;
@@ -620,11 +628,7 @@ var CZ = (function () {
       if (opts.onResult) { $('.btns', v).innerHTML = '<button class="btn" id="bidk" style="width:100%">I don’t know</button>'; $('#bidk', v).onclick = function () { if (done || busy) return; rate(0); co.innerHTML = App.coachNote('info', explain()); finishBL(false); }; }
       co.innerHTML = App.coachHTML('info', (opts.creative ? 'The obvious moves don’t work here. Look for a quiet move or a sacrifice. ' : 'Find the best move. ') + (p.sol.length > 1 ? 'This one takes ' + Math.ceil(p.sol.length / 2) + ' moves.' : ''));
       function rate(score) {
-        if (!first) return; first = false;
-        c.rating = App.elo(c.rating, p.r, score, 36); c.peak = Math.max(c.peak || 0, c.rating);
-        App.rate('chess', p.r, score, { weight: 0.3, oppRD: 120, seed: seedR, why: 'puzzle' });
-        c.seen[p.id] = Object.keys(c.seen).length + 1;
-        c.theme = c.theme || {}; var th = c.theme[p.th] || { ok: 0, n: 0 }; th.n++; th.ok += score; c.theme[p.th] = th; App.save();
+        if (!first) return; first = false; ratePuzzle(p, score); App.save();
       }
       function onMove(mv) {
         var before = g.fen(); var r = g.move(mv); if (!r) return;
@@ -1064,7 +1068,7 @@ var CZ = (function () {
     return out.sort(function (a, b) { return b.sev - a.sev; });
   }
   function quick() {
-    var c = st(), out = [], rep = report()[0];
+    var c = st(), out = LN.quick('chess'), rep = report()[0];
     if (rep.sev > 0.15) out.push({ label: 'Chess: ' + rep.action.replace(/^Lesson: /, 'lesson: '), why: rep.text, go: rep.go, quota: 3, w: 2 });
     var nl = -1; for (var i = 0; i < LESSONS.length; i++) if (lessonOpen(i) && !lessonDone(LESSONS[i])) { nl = i; break; }
     if (nl >= 0) out.push({ label: 'Chess lesson: ' + LESSONS[nl].t, why: 'Next step in your curriculum.', go: function () { lesson(nl); }, quota: 3, w: 1.3 });
@@ -1116,5 +1120,5 @@ var CZ = (function () {
     }
   }
   App.reg('chess', { home: home, place: place, baseline: baseline, report: report, quick: quick });
-  return { baseline: baseline, pieceSVG: pieceSVG, idea: idea, analyse: analyse, threat: threat, ALL: ALL, LESSONS: LESSONS, estElo: estElo, creativePool: creativePool, watchCues: watchCues, puzzles: puzzles, lesson: lesson, lessonDone: lessonDone, lessonOpen: lessonOpen, play: play, playMenu: playMenu, endgame: endgame, endgameMenu: endgameMenu, openings: openings, openingDrill: openingDrill, vision: vision, OPS: OPS, BOTS: BOTS, ENDG: ENDG };
+  return { st: st, BYID: BYID, N: N, mount: mount, boardHTML: boardHTML, ratePuzzle: ratePuzzle, flipTurn: flipTurn, baseline: baseline, pieceSVG: pieceSVG, idea: idea, analyse: analyse, threat: threat, ALL: ALL, LESSONS: LESSONS, estElo: estElo, creativePool: creativePool, watchCues: watchCues, puzzles: puzzles, lesson: lesson, lessonDone: lessonDone, lessonOpen: lessonOpen, play: play, playMenu: playMenu, endgame: endgame, endgameMenu: endgameMenu, openings: openings, openingDrill: openingDrill, vision: vision, OPS: OPS, BOTS: BOTS, ENDG: ENDG };
 })();

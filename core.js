@@ -359,9 +359,10 @@ var App = (function () {
   // ---------- baseline tests (Oct 18, Alain: "a baseline test and then from there I can learn upwards … one subject at a time") ----------
   // Each subject module registers baseline(); it tests what you already know, marks it done so you start where you are,
   // and saves a dated report (S.baseline[k] = history, newest last) so a retake later shows how far you've come.
-  var BL_NAME = { chess: 'Chess', xq: 'Xiangqi', poker: 'Poker', mkt: 'Markets' };
+  var BL_NAME = { chess: 'Chess', xq: 'Xiangqi', poker: 'Poker', mkt: 'Markets', words: 'Words', math: 'Quick Math' };
   function baselines(k) { S.baseline = S.baseline || {}; return S.baseline[k] || []; }
-  function baselineSave(k, rec) { S.baseline = S.baseline || {}; rec.d = dayKey(new Date()); (S.baseline[k] = S.baseline[k] || []).push(rec); S.baseline[k] = S.baseline[k].slice(-12); S[k].placed = 'baseline'; save(); }
+  function baselineSave(k, rec) { S.baseline = S.baseline || {}; rec.d = dayKey(new Date()); (S.baseline[k] = S.baseline[k] || []).push(rec); if (S.baseline[k].length > 12) S.baseline[k].splice(1, S.baseline[k].length - 12); /* the first one stays, to compare with */ if (mods[k]) S[k].placed = 'baseline'; save(); }
+  function baseline(k) { (mods[k] || { baseline: function () { LN.baseline(k); } }).baseline(); } // words and math have no section of their own: LN runs theirs
   function baselineBtn(k) {
     return !mods[k] || !mods[k].baseline || baselines(k).length ? '' : cell('id="bltest"', 'pace', 'Find your level', '6 minutes. Skips what you already know');
   }
@@ -373,11 +374,11 @@ var App = (function () {
       if (!last) { v.innerHTML = '<p class="mute">No baseline yet.</p>'; return; }
       v.innerHTML = '<div><span class="eyebrow">Baseline · ' + last.d + '</span><h1>' + esc(last.headline) + '</h1></div>' +
         '<div class="panel" style="gap:6px">' + (last.lines || []).map(function (l) { return '<div class="small">' + l + '</div>'; }).join('') + '</div>' +
-        (prev ? '<div class="panel" style="gap:4px"><span class="eyebrow">Last time · ' + prev.d + '</span><div class="small">' + esc(prev.headline) + '</div></div>' : '') +
+        (prev ? '<div class="panel" style="gap:4px"><span class="eyebrow">Last time · ' + prev.d + '</span><div class="small">' + esc(prev.headline) + '</div>' + (h.length > 2 ? '<span class="eyebrow" style="margin-top:6px">First test · ' + h[0].d + '</span><div class="small">' + esc(h[0].headline) + '</div>' : '') + '</div>' : '') +
         (last.next ? coachHTML('info', '<b>Start here:</b> ' + last.next) : '') +
         '<div class="btns"><button class="btn primary" id="blgo">Start learning</button><button class="btn" id="blre">Retake baseline</button></div>';
-      $('#blgo', v).onclick = function () { stack = []; if (QP.today) { PC.roundOver(); qpBlockDone(function () {}, true); } else playNow(k); };
-      $('#blre', v).onclick = function () { mods[k].baseline(); };
+      $('#blgo', v).onclick = function () { stack = []; if (QP.today) { PC.roundOver(); qpBlockDone(function () {}, true); } else if (mods[k]) playNow(k); else LN.learn(k); };
+      $('#blre', v).onclick = function () { baseline(k); };
     });
   }
   // small adaptive helper: a staircase that homes in on a level (start, step shrinks each answer)
@@ -744,8 +745,8 @@ var App = (function () {
   function foldRest(v, k) {
     var from = ($('#secrows', v) || {}).nextElementSibling; if (!from) return;
     var d = document.createElement('details'); d.className = 'more pickself'; if (pickOpen[k]) d.open = true;
-    d.innerHTML = '<summary>Everything in ' + qname(k) + CHEV + '</summary>' + baselineLink(k);
-    v.insertBefore(d, from);
+    d.innerHTML = '<summary>Everything in ' + qname(k) + CHEV + '</summary>' + LN.link(k) + baselineLink(k);
+    v.insertBefore(d, from); LN.wireLink(d, k);
     while (d.nextSibling) d.appendChild(d.nextSibling);
     d.addEventListener('toggle', function () { pickOpen[k] = d.open; });
   }
@@ -1259,7 +1260,7 @@ var App = (function () {
 
   return {
     backupScreen: backupScreen, idkBtn: idkBtn, coachFor: coachFor, baselineSave: baselineSave, baselineReport: baselineReport, baselines: baselines, staircase: staircase, coachMove: coachMove, coachNote: coachNote, rating: rating, rate: rate, ratingInfo: ratingInfo, setRating: setRating, freshPick: freshPick, recentHas: recentHas, recentAdd: recentAdd, ghGetJSON: ghGetJSON, ghConnected: function () { return !!(GH.cfg && GH.cfg.token); }, readCode: readCode, makeCode: makeCode, snapshot: snapshot, validState: validState,
-    fill: fill, tile: tile, weakSpots: function () { return focusList(9); }, weakHTML: focusHTML, statsHTML: statsHTML, levelsHTML: levelsHTML, wireStats: wireStats, baseline: function (k) { mods[k].baseline(); }, startToday: startToday, reheader: reheader, planReady: function () { return !!(QP.active && QP.today && PC.curDone()); }, S: null, save: save, esc: esc, say: say, sayBtn: sayBtn, $: $, $$: $$, reg: reg, tab: tab, screen: screen, root: root, back: back,
+    fill: fill, tile: tile, weakSpots: function () { return focusList(9); }, weakHTML: focusHTML, statsHTML: statsHTML, levelsHTML: levelsHTML, wireStats: wireStats, baseline: baseline, startToday: startToday, reheader: reheader, planReady: function () { return !!(QP.active && QP.today && PC.curDone()); }, S: null, save: save, esc: esc, say: say, sayBtn: sayBtn, $: $, $$: $$, reg: reg, tab: tab, screen: screen, root: root, back: back,
     modal: modal, closeModal: closeModal, coachHTML: coachHTML, checkpoint: checkpoint, elo: elo, boot: boot,
     game: game, st: function (name) { return App.S[name]; }, engine: engine, celebrate: celebrate, quickPlay: quickPlay, playNow: playNow, sectionTop: sectionTop, cell: cell, wirePlayNow: wirePlayNow, edgeCheck: edgeCheck, setSubj: setSubj, toast: toast, qpActive: function () { return QP.active; }, hoursOf: hoursOf, HOUR_GOAL: HOUR_GOAL, activeDays: function () { return Object.keys(S.dayLog || {}).length; }, addDays: addDays, dayKey: dayKey, streak: function () { return streak(); }, totalHours: function () { var h = S.hours || {}; return Object.keys(h).reduce(function (a, k) { return a + h[k]; }, 0) / 3600000; }, X: function () { return (typeof EXTRA !== 'undefined') ? EXTRA : {}; }
   };
