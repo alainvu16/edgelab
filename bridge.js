@@ -6,7 +6,7 @@
 var BR = (function () {
   var CS = typeof module !== 'undefined' ? require('./cardsim.js') : window.CS, HANDS = 4, SU = [3, 2, 1, 0], VUL = [0, 1, 2, 3]; // strain to suit
   function rk(c) { return c >> 2; } function su(c) { return c & 3; } function lvl(c) { return Math.floor((c - 1) / 5) + 1; } function st(c) { return (c - 1) % 5; } function bid(l, s) { return (l - 1) * 5 + s + 1; }
-  function sorted(h, tr) { var ord = [0, 1, 3, 2]; if (tr > 0) ord = [tr].concat(ord.filter(function (x) { return x !== tr; })); return h.slice().sort(function (a, b) { return ord.indexOf(su(a)) - ord.indexOf(su(b)) || b - a; }); }
+  function sorted(h, tr) { var ord = [0, 1, 3, 2]; if (tr > 0) ord = { 1: [1, 0, 2, 3], 2: [2, 0, 1, 3], 3: [3, 1, 0, 2] }[tr]; /* trumps first, black and red in turn */ return h.slice().sort(function (a, b) { return ord.indexOf(su(a)) - ord.indexOf(su(b)) || b - a; }); }
   function hcp(h) { var t = 0; for (var i = 0; i < h.length; i++) t += Math.max(0, rk(h[i]) - 8); return t; } // jack 1, queen 2, king 3, ace 4
   function look(h) { var n = [0, 0, 0, 0], top = [0, 0, 0, 0], p = hcp(h), x = 0, i; for (i = 0; i < h.length; i++) { n[su(h[i])]++; top[su(h[i])] += Math.max(0, rk(h[i]) - 8); } for (i = 0; i < 4; i++) x += Math.max(0, n[i] - 4); return { h: p, t: p + x, n: n, top: top, bal: Math.min.apply(0, n) > 1 && n.filter(function (k) { return k === 2; }).length < 2 }; } // t: a point for each card past four in a suit
 
