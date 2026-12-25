@@ -53,7 +53,7 @@ var RM = (function () {
         { t: 'Basics', why: 'The checklist and the core mating patterns.', steps: [
           { label: 'Curriculum lessons 1–5', p: function () { return frac(CZ.LESSONS.slice(0, 5).filter(CZ.lessonDone).length, 5); }, go: function () { nextChessLesson(); } },
           { label: 'Rating 500', p: function () { return frac(CR() - 250, 250); }, go: function () { CZ.puzzles({}); } },
-          { label: 'Beat the Rookie bot', p: function () { return (S().chess.botLevel || 1) > 1 ? 1 : 0; }, go: function () { CZ.play(1, 'w'); } }
+          { label: 'Beat the Rookie bot', p: function () { return (S().chess.botLevel || 1) > 1 ? 1 : 0; }, go: function () { App.botGame('chess').go(); } }
         ] },
         { t: 'Tactics', why: 'Forks, pins, skewers and combinations decide most games below 1600.', steps: [
           { label: 'Tactics lessons complete', p: function () { return frac(CZ.LESSONS.slice(5, 8).filter(CZ.lessonDone).length, 3); }, go: function () { nextChessLesson(); } },
@@ -104,8 +104,8 @@ var RM = (function () {
           { label: 'Rules lessons (all 7 pieces)', p: function () { return frac(XQ.LESSONS.slice(0, 6).filter(function (l) { return (S().xq.lessons || {})[l.id]; }).length, 6); }, go: function () { nextXqLesson(0, 6); } },
           { label: 'Master 8 piece characters', p: function () { return frac(XQ.CHARS.filter(XQ.mastered).length, 8); }, go: function () { XQ.charsQuiz(); } },
           { label: 'Solve 10 puzzles', p: function () { return frac(cnt(S().xq.psolved), 10); }, go: function () { XQ.puzzles(); } },
-          { label: 'Play 2 guided games', p: function () { return frac(S().xq.guided || 0, 2); }, go: function () { XQ.play(1, false, true); } },
-          { label: 'Beat the Village bot', p: function () { return (S().xq.level || 1) > 1 ? 1 : 0; }, go: function () { XQ.ready() ? XQ.play(1) : XQ.play(1, false, true); } }
+          { label: 'Play 2 guided games', p: function () { return frac(S().xq.guided || 0, 2); }, go: function () { var g = App.botGame('xq'); if (g) g.go(); else XQ.play(1, false, true); } },
+          { label: 'Beat the Village bot', p: function () { return (S().xq.level || 1) > 1 ? 1 : 0; }, go: function () { var g = App.botGame('xq'); if (g) g.go(); else XQ.play(1, false, true); } }
         ] },
         { t: 'Openings & tactics', why: 'Central cannon, screen horses, and the cannon-horse-chariot tactics.', steps: [
           { label: 'Opening and tactics lessons', p: function () { return frac(XQ.LESSONS.slice(6, 14).filter(function (l) { return (S().xq.lessons || {})[l.id]; }).length, 8); }, go: function () { nextXqLesson(6, 14); } },

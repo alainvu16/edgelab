@@ -734,34 +734,51 @@ var PK = (function () {
   ];
   function botMenu() {
     App.screen('Heads-up', function (v) {
-      var p = stt();
-      v.innerHTML = '<p class="mute">One-on-one, 100 big blinds each (blinds $1/$2). Bust the bot to unlock the next one. Every decision you make gets graded.</p><div class="seg" id="md"><button aria-pressed="true" data-m="coach">Coached</button><button aria-pressed="false" data-m="casual">Just play</button></div><div class="list">' + BOTS.map(function (b) {
+      var p = stt(), L = live();
+      v.innerHTML = '<p class="mute">One-on-one, 100 big blinds each (blinds $1/$2). Bust the bot to unlock the next one. Every decision you make gets graded.</p><div class="seg" id="md"><button aria-pressed="true" data-m="coach">Coached</button><button aria-pressed="false" data-m="casual">Just play</button></div><div class="list">' + (L ? '<button class="item" id="cont"><span class="grow"><span class="t">Back to your match with ' + BOTS[L.lv - 1].name + '</span><br><span class="s">Starting a new one replaces it.</span></span><span class="end">›</span></button>' : '') + BOTS.map(function (b) {
         var open = b.lv <= p.bot;
         return '<button class="item' + (open ? '' : ' locked') + (b.lv < p.bot ? ' done' : '') + '" data-b="' + b.lv + '"><span class="grow"><span class="t">' + b.lv + '. ' + b.name + '</span><br><span class="s">' + b.blurb + '</span></span><span class="end">' + (b.lv < p.bot ? '✓' : open ? '›' : 'locked') + '</span></button>';
       }).join('') + '</div><p class="small mute">Tip: turn your phone sideways for a wider table.</p>';
+      if (L) $('#cont', v).onclick = function () { play(BOTS[L.lv - 1], L.casual, true); };
       var mode = 'coach';
       $$('[data-m]', v).forEach(function (b) { b.onclick = function () { mode = b.dataset.m; $$('[data-m]', v).forEach(function (q) { q.setAttribute('aria-pressed', q === b); }); $$('[data-b]', v).forEach(function (q) { q.classList.toggle('locked', mode !== 'casual' && +q.dataset.b > stt().bot); }); }; });
       $$('[data-b]', v).forEach(function (b) { b.onclick = function () { var lv = +b.dataset.b; if (mode === 'casual' || lv <= stt().bot) play(BOTS[lv - 1], mode === 'casual'); }; });
     });
   }
 
-  function play(bot, casual) {
+  // the match you left (App.S.poker.live), or null: stacks, and the hand in progress if there is one. A damaged one is dropped
+  function live() {
+    var p = stt(), L = p.live; if (!L) return null;
+    try {
+      var M = L.M, H = M.hand, int = function (x, lo, hi) { return typeof x === 'number' && x % 1 === 0 && x >= lo && x <= hi; }, pair = function (a, hi) { return Array.isArray(a) && a.length === 2 && int(a[0], 0, hi) && int(a[1], 0, hi); };
+      if (!BOTS[L.lv - 1] || !pair(M.stacks, 400) || !int(M.button, 0, 1)) throw 0;
+      if (H && !(Array.isArray(H.deck) && H.deck.length === 52 && new Set(H.deck).size === 52 && H.deck.every(function (c) { return int(c, 0, 51); }) && pair(H.hole[0], 51) && pair(H.hole[1], 51) && [0, 3, 4, 5].indexOf(H.board.length) >= 0 && H.board.every(function (c) { return int(c, 0, 51); }) &&
+        pair(H.bets, 400) && pair(H.start, 400) && int(H.pot, 0, 400) && int(H.street, 0, 3) && int(H.dpos, 4, 9) && int(H.lastRaise, 0, 400) && Array.isArray(H.acted) && Array.isArray(H.log) && Array.isArray(H.decs) && H.decs.every(function (d) { return d && typeof d.text === 'string'; }) && int(H.toAct, 0, 1) && !H.done)) throw 0;
+      if (M.stacks[0] + M.stacks[1] + (H ? H.pot + H.bets[0] + H.bets[1] : 0) !== 400) throw 0; // chips never appear or vanish
+      return L;
+    } catch (e) { delete p.live; return null; }
+  }
+  var DAY_HANDS = 8;
+  // the game for today's plan and Play now: hands against the next bot, or the match you left
+  function game() {
+    var p = stt(), L = live(), b = BOTS[L ? L.lv - 1 : p.bot - 1] || BOTS[0];
+    return { label: 'Play ' + DAY_HANDS + ' poker hands', why: (L ? 'Your match with ' : 'Against ') + b.name + (L ? ' goes on, $' + (L.M.stacks[0] + (L.M.hand ? L.M.hand.bets[0] : 0)) + ' in front of you.' : '. The coach speaks up when a decision costs you.'), target: DAY_HANDS,
+      go: function () { var N = live(); play(N ? BOTS[N.lv - 1] : b, N ? N.casual : false, true); } };
+  }
+  function play(bot, casual, resume) {
     App.screen(bot.name + (casual ? ' · just play' : ''), function (v) {
       var P = stt();
-      var M = { stacks: [200, 200], button: 1, hand: null, decisions: [] };
-      if (P.helper === undefined) P.helper = true;
-      var helperOn = casual ? false : P.helper;
+      var L = resume ? live() : null, M = L ? JSON.parse(JSON.stringify(L.M)) : { stacks: [200, 200], button: 1, hand: null, decisions: [] }; resume = true; if (!L) delete P.live;
+      function keep(hand) { M.hand = hand; P.live = { lv: bot.lv, casual: !!casual, M: JSON.parse(JSON.stringify(M)) }; App.save(); }
       v.innerHTML = '<div class="pkplay" style="display:flex;flex-direction:column;gap:12px"><div id="tbl"></div><div class="pkctl"><div id="help"></div><div id="act" class="btns"></div><div id="co"></div><div id="log" class="small mute"></div></div></div>';
       function showHelp() {
         var el = $('#help', v); if (!el) return;
         if (H.done || H.toAct !== 0) { el.innerHTML = ''; return; }
-        if (!helperOn) { el.innerHTML = '<button class="btn sm ghost" id="hon">Show table coach</button>'; $('#hon', v).onclick = function () { helperOn = true; if (!casual) { P.helper = true; App.save(); } showHelp(); }; return; }
         var tcv = toCall(0), info = tableCoach(H.hole[0], H.board, tcv, potTotal(), villainMin());
-        el.innerHTML = '<div class="panel" style="gap:6px;padding:10px 12px"><div class="row"><span class="eyebrow grow">Table coach</span><button class="btn sm ghost" id="hoff">Hide</button></div>' + info.rows.map(function (r) { return '<div class="small"><b>' + r[0] + ':</b> ' + r[1] + '</div>'; }).join('') + '<div class="row"><button class="btn sm" id="pro">What would a pro do?</button></div><div id="prot" class="small"></div></div>';
-        $('#hoff', v).onclick = function () { helperOn = false; if (!casual) { P.helper = false; App.save(); } showHelp(); };
+        el.innerHTML = App.tips(info.rows.map(function (r) { return '<p class="small"><b>' + r[0] + ':</b> ' + r[1] + '</p>'; }).join('') + '<div class="row"><button class="btn sm" id="pro">What would a pro do?</button></div><p id="prot" class="small"></p>');
         $('#pro', v).onclick = function () { $('#prot', v).innerHTML = '<b>Pro move:</b> ' + info.pro(); };
       }
-      var H;
+      var H, tbl = $('#tbl', v);
       function newHand() {
         if (M.stacks[0] <= 0 || M.stacks[1] <= 0) return matchOver();
         M.button = 1 - M.button;
@@ -817,18 +834,17 @@ var PK = (function () {
       function win(p, why) { M.stacks[p] += potTotal(); H.pot = 0; H.bets = [0, 0]; finishHand(why); }
       function finishHand(why) {
         H.done = true; P.hands++; if ($('#help', v)) $('#help', v).innerHTML = '';
-        var net = M.stacks[0] - H.start[0]; P.chips += net; App.save();
+        var net = M.stacks[0] - H.start[0]; P.chips += net; keep(null);
         render();
-        var good = H.decs.filter(function (d) { return d.grade === 'best' || d.grade === 'good'; }).length;
+        var good = H.decs.filter(function (d) { return d.grade === 'best' || d.grade === 'good'; }).length; PC.played('poker', { net: net, good: good, all: H.decs.length });
         var sum = '<div class="panel"><div class="row"><h3 class="grow">' + (net > 0 ? 'You won $' + net : net < 0 ? 'You lost $' + (-net) : 'Even') + '</h3><span class="pill">' + good + '/' + H.decs.length + ' good decisions</span></div><p class="small">' + why + '</p>' +
-          (H.decs.length ? '<div class="list">' + H.decs.map(function (d) { return App.coachHTML(d.grade, d.text, '<span class="small mute">' + d.street + '</span>'); }).join('') + '</div>' : '') +
-          '<p class="small mute">Results swing with luck. Judge yourself by the decisions, not the chips.</p></div>';
+          fixes(H.decs) + '</div>';
         $('#co', v).innerHTML = sum;
         $('#act', v).innerHTML = '<button class="btn primary" id="nh">Next hand</button>';
         $('#nh').onclick = function () { App.checkpoint(newHand); };
       }
       function matchOver() {
-        var won = M.stacks[1] <= 0, unlocked = false;
+        var won = M.stacks[1] <= 0, unlocked = false; delete P.live;
         P.busts = P.busts || {}; if (won && !casual) P.busts[bot.lv] = (P.busts[bot.lv] || 0) + 1;
         var need = bot.lv >= 4 ? 2 : 1;
         if (!casual && won && bot.lv === P.bot && P.bot < BOTS.length && P.busts[bot.lv] >= need) { P.bot++; unlocked = true; }
@@ -852,7 +868,7 @@ var PK = (function () {
         $('#log', v).textContent = H.log.slice(-4).join(' · ');
       }
       function step() {
-        if (H.done) return;
+        if (H.done) return; keep(H);
         if (H.toAct === 1) { $('#act', v).innerHTML = '<div class="thinking">' + bot.name + ' is thinking</div>'; setTimeout(botAct, 650); }
         else heroControls();
       }
@@ -889,7 +905,7 @@ var PK = (function () {
           P.byStreet = P.byStreet || {}; var bs = P.byStreet[st] || { ok: 0, n: 0 }; bs.n++; if (goodD) bs.ok++; P.byStreet[st] = bs;
           P.byAct = P.byAct || {}; var ba = P.byAct[a.type] || { ok: 0, n: 0 }; ba.n++; if (goodD) ba.ok++; P.byAct[a.type] = ba;
           App.save();
-          $('#co', v).innerHTML = App.coachHTML(d.grade, d.text, '<span class="small mute">' + st + '</span>');
+          $('#co', v).innerHTML = App.coachPlay(d.grade, d.text, false, true);
           act(0, a);
         }, 20);
       }
@@ -929,7 +945,7 @@ var PK = (function () {
         return { grade: g, text: t };
       }
       function botAct() {
-        if (H.done) return;
+        if (H.done || !tbl.isConnected) return; // you left: the hand waits for you
         var tc = toCall(1), pt = potTotal();
         var heroRange = H.heroAgg > 0 ? 5 : null;
         var e = equity(H.hole[1], H.board, 350, heroRange) + bot.loose;
@@ -951,8 +967,13 @@ var PK = (function () {
         if (a.type === 'raise' && !canRaise(1)) a = tc ? { type: 'call' } : { type: 'check' };
         act(1, a);
       }
-      newHand();
+      if (L && M.hand) { H = M.hand; render(); step(); } else newHand();
     });
+  }
+  // after a hand: only the decisions worth fixing
+  function fixes(decs) {
+    var bad = decs.filter(function (d) { return d.grade !== 'best' && d.grade !== 'good'; });
+    return bad.length ? '<div class="list">' + bad.map(function (d) { return App.coachNote(d.grade, d.text, '<span class="small mute">' + d.street + '</span>'); }).join('') + '</div>' : '';
   }
 
   // ---------- multiway table: you and 2–5 bots, real positions, side pots, a coach on every decision ----------
@@ -986,7 +1007,7 @@ var PK = (function () {
       var deal = shuffle(pool.slice());   // different personalities first; repeats only when the table is bigger than the pool
       for (var i = 1; i < n; i++) { var b = deal[(i - 1) % deal.length]; used[b.name] = (used[b.name] || 0) + 1; seats.push({ name: b.name + (used[b.name] > 1 ? ' ' + used[b.name] : ''), bot: b }); }
       var M = { stacks: seats.map(function () { return 200; }), button: Math.floor(Math.random() * n), rebuys: 0 };
-      var H, helperOn = P.helper !== false;
+      var H;
       v.innerHTML = '<div class="pkplay" style="display:flex;flex-direction:column;gap:12px"><div id="tbl"></div><div class="pkctl"><div id="help"></div><div id="act" class="btns"></div><div id="co"></div><div id="log" class="small mute"></div></div></div>';
       function nx(i) { return (i + 1) % n; }
       function pos(i) { return POS_NAMES[n][(i - M.button + n) % n]; }
@@ -1059,13 +1080,13 @@ var PK = (function () {
       }
       function win(ws, why) { M.stacks[ws[0]] += H.pot + H.bets.reduce(function (a, b) { return a + b; }, 0); H.pot = 0; H.bets = H.bets.map(function () { return 0; }); finishHand(why); }
       function finishHand(why) {
-        H.done = true; P.multi.hands++; P.hands++;
+        H.done = true; P.multi.hands++; P.hands++; 
         var net = M.stacks[0] - H.start[0]; P.multi.net += net; P.chips += net; App.save();
         if ($('#help', v)) $('#help', v).innerHTML = '';
         render();
         var good = H.decs.filter(function (d) { return d.grade === 'best' || d.grade === 'good'; }).length;
         $('#co', v).innerHTML = '<div class="panel"><div class="row"><h3 class="grow">' + (net > 0 ? 'You won $' + net : net < 0 ? 'You lost $' + (-net) : 'Even') + '</h3><span class="pill">' + good + '/' + H.decs.length + ' good decisions</span></div><p class="small">' + esc(why) + '</p>' +
-          (H.decs.length ? '<div class="list">' + H.decs.map(function (d) { return App.coachHTML(d.grade, d.text, '<span class="small mute">' + d.street + '</span>'); }).join('') + '</div>' : '') +
+          fixes(H.decs) +
           '<p class="small mute">With more players, someone has a strong hand more often. Play tighter early, looser late.</p></div>';
         $('#act', v).innerHTML = '<button class="btn primary" id="nh">Next hand</button><button class="btn" id="lv">Leave table</button>';
         $('#nh', v).onclick = function () { App.checkpoint(newHand); };
@@ -1122,14 +1143,12 @@ var PK = (function () {
       function showHelp() {
         var el = $('#help', v); if (!el) return;
         if (H.done || H.toAct !== 0) { el.innerHTML = ''; return; }
-        if (!helperOn) { el.innerHTML = '<button class="btn sm ghost" id="hon">Show table coach</button>'; $('#hon', v).onclick = function () { helperOn = true; showHelp(); }; return; }
         var tc = toCall(0), pt = potTotal(), rows = [['Seat', POS_FULL[pos(0)] + ' · ' + opps() + ' opponent' + (opps() === 1 ? '' : 's') + ' still in']];
         if (!H.board.length) rows.push(['Your hand', handLabel(H.hole[0]) + ' · Chen ' + chen(H.hole[0]) + (H.raised && H.cur > 2 ? '' : ' · open from ' + pos(0) + ' with Chen ' + OPEN_CHEN[pos(0)] + '+')]);
         else rows.push(['Your hand', CAT[cat(evalHand(H.hole[0].concat(H.board)))]]);
         if (tc > 0) rows.push(['Price', 'Call $' + tc + ' to win $' + (pt + tc) + ' → need ' + Math.round(100 * tc / (pt + tc)) + '%']);
         rows.push(['Multiway rule', opps() >= 3 ? 'Against 3+ players, bluffs rarely work and one pair is often beaten. Bet strong hands, draw cheaply, fold the rest.' : 'Fewer players: medium hands go up in value; position helps you steal.']);
-        el.innerHTML = '<div class="panel" style="gap:6px;padding:10px 12px"><div class="row"><span class="eyebrow grow">Table coach</span><button class="btn sm ghost" id="hoff">Hide</button></div>' + rows.map(function (r) { return '<div class="small"><b>' + r[0] + ':</b> ' + r[1] + '</div>'; }).join('') + '<div class="row"><button class="btn sm" id="pro">What would a pro do?</button></div><div id="prot" class="small"></div></div>';
-        $('#hoff', v).onclick = function () { helperOn = false; showHelp(); };
+        el.innerHTML = App.tips(rows.map(function (r) { return '<p class="small"><b>' + r[0] + ':</b> ' + r[1] + '</p>'; }).join('') + '<div class="row"><button class="btn sm" id="pro">What would a pro do?</button></div><p id="prot" class="small"></p>');
         $('#pro', v).onclick = function () { var e = equity(H.hole[0], H.board, 500, aggrMin(), opps()), need = tc / (pt + tc); $('#prot', v).innerHTML = '<b>Pro move:</b> ' + (tc > 0 ? (e >= need + 0.15 && e * (opps() + 1) > 1.6 ? 'Raise for value: ' : e >= need ? 'Call: ' : 'Fold: ') : (e * (opps() + 1) > 1.5 ? 'Bet for value: ' : 'Check: ')) + 'you win about ' + Math.round(e * 100) + '% against ' + opps() + ' player' + (opps() === 1 ? '' : 's') + (tc > 0 ? ' and need ' + Math.round(need * 100) + '%.' : '.'); };
       }
       function heroAct(a) {
@@ -1236,7 +1255,7 @@ var PK = (function () {
     if (nx >= 0 && courseOpen(nx)) out.push({ label: 'Poker lesson: ' + COURSE[nx].t, why: COURSE[nx].u + ' · read it, then 6 questions.', go: function () { lessonPK(nx); }, quota: 1, w: 1.8 });
     out.push({ label: 'Poker drills', why: rep.sev > 0.15 ? rep.text : 'Level ' + P.level + ' mix; your weakest types come up more.', go: drills, quota: 8, w: 1.4 });
     if (P.bot >= 2) out.push({ label: (P.multi && P.multi.size || 6) + '-player table', why: 'Real positions and side pots: open tight early, wider late, and price your draws against the whole field.', go: function () { playMulti((P.multi && P.multi.size) || 6); }, quota: 6, w: 0.9 });
-    out.push({ label: 'Heads-up vs ' + BOTS[Math.min(P.bot, BOTS.length) - 1].name, why: 'Table coach on: outs, odds and what beats you before every decision.', go: function () { play(BOTS[Math.min(P.bot, BOTS.length) - 1], false); }, quota: 6, w: 1.1 });
+    out.push({ label: 'Heads-up vs ' + BOTS[Math.min(P.bot, BOTS.length) - 1].name, why: 'Real hands. The coach speaks up when a decision costs you.', go: function () { game().go(); }, quota: 6, w: 1.1 });
     return out;
   }
   // ---------- baseline test (Oct 18): climbs the 12 drill levels one question at a time; a miss gets one more try at that level,
@@ -1272,8 +1291,8 @@ var PK = (function () {
       }
     });
   }
-  if (typeof App !== 'undefined') App.reg('poker', { home: home, place: place, baseline: baseline, report: report, quick: quick });
+  if (typeof App !== 'undefined') App.reg('poker', { home: home, place: place, baseline: baseline, report: report, quick: quick, game: game });
   if (typeof applyDistract === 'function') { applyDistract(EXTRA_CONCEPTS, 1, 2); applyDistract(READS, 0, 1); }
-  return { stt: stt, tally: tally, qTable: qTable, deal: deal, deck: deck, rk: rk, su: su, rname: rname, CATD: CATD, OPEN_CHEN: OPEN_CHEN, handLabel: handLabel, bestFiveNote: bestFiveNote, nutsInfo: nutsInfo, beatInfo: beatInfo, boardFeatures: boardFeatures, checklist: checklist, drawInfo: drawInfo, outsText: outsText, texture: texture, baseline: baseline, tableMenu: tableMenu, playMulti: playMulti, cardsHTML: cardsHTML, evalHand: evalHand, cat: cat, chen: chen, equity: equity, outsInfo: outsInfo, GEN: GEN, CAT: CAT, course: course, lessonPK: lessonPK, COURSE: COURSE, drills: drills, botMenu: botMenu, play: play, BOTS: BOTS, courseOpen: courseOpen };
+  return { live: live, stt: stt, tally: tally, qTable: qTable, deal: deal, deck: deck, rk: rk, su: su, rname: rname, CATD: CATD, OPEN_CHEN: OPEN_CHEN, handLabel: handLabel, bestFiveNote: bestFiveNote, nutsInfo: nutsInfo, beatInfo: beatInfo, boardFeatures: boardFeatures, checklist: checklist, drawInfo: drawInfo, outsText: outsText, texture: texture, baseline: baseline, tableMenu: tableMenu, playMulti: playMulti, cardsHTML: cardsHTML, evalHand: evalHand, cat: cat, chen: chen, equity: equity, outsInfo: outsInfo, GEN: GEN, CAT: CAT, course: course, lessonPK: lessonPK, COURSE: COURSE, drills: drills, botMenu: botMenu, play: play, BOTS: BOTS, courseOpen: courseOpen };
 })();
 if (typeof module !== 'undefined') module.exports = PK;

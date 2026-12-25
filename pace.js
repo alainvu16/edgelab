@@ -26,7 +26,7 @@ var PC = (function () {
     if (LIMITS.indexOf(p.limit) < 0) p.limit = 60; if (!isObj(p.nag) || typeof p.nag.d !== 'string') p.nag = { d: '', at: 0 }; p.nag.at = num(p.nag.at, 0, 0, 1440);
     p.goal = [10, 15, 20, 30].indexOf(p.goal) >= 0 ? p.goal : 0; p.lab = num(p.lab, 0, 0, 1e15);
     var ok = isObj(p.plan) && Array.isArray(p.plan.items) && p.plan.items.length && p.plan.items.every(function (i) { return isObj(i) && NAME[i.k] && typeof i.kind === 'string' && typeof i.label === 'string' && typeof i.why === 'string'; });
-    if (!ok) p.plan = null; else p.plan.items.forEach(function (i) { i.n = num(i.n, 0, 0, 1e5); i.ok = num(i.ok, 0, 0, 1e5); i.s = num(i.s, 0, 0, 86400); i.target = num(i.target, 8, 1, 60); i.mins = num(i.mins, 4, 1, 60); });
+    if (!ok) p.plan = null; else p.plan.items.forEach(function (i) { i.n = num(i.n, 0, 0, 1e5); i.ok = num(i.ok, 0, 0, 1e5); i.s = num(i.s, 0, 0, 86400); i.target = num(i.target, 8, 1, 60); i.mins = num(i.mins, 4, 1, 60); if (i.kind === 'play') { i.net = num(i.net, 0, -1e6, 1e6); i.all = num(i.all, 0, 0, 1e5); if (!Array.isArray(i.res) || typeof i.res[0] !== 'string' || typeof i.res[1] !== 'string') delete i.res; } });
     S.pace = checked = p; return p;
   }
   function sub(k) { var p = st(); return p.k[k] || (p.k[k] = { t: [], r: [], n: 0 }); }
@@ -42,10 +42,17 @@ var PC = (function () {
     if (s >= 1 && s <= GAP_MAX) { x.t.push(Math.round(s * 10) / 10); if (x.t.length > 30) x.t.shift(); }
     d[1]++; d[2] += credit;
     var pl = st().plan; if (!pl || pl.d !== today()) return;
-    var it = cur && cur.k === k && !isDone(cur) ? cur : pl.items.filter(function (i) { return i.k === k && !i.skip && !isDone(i); })[0];
-    last = null; if (!it) return;
+    var it = cur && cur.k === k && !isDone(cur) ? cur : pl.items.filter(function (i) { return i.k === k && i.kind !== 'play' && !i.skip && !isDone(i); })[0];
+    last = null; if (!it || it.kind === 'play') return; // a game counts when it ends (played), not move by move
     it.n++; it.ok += credit; last = { k: k, credit: credit, it: it, bet: HS.note(it, credit) };
     if (cur) setTimeout(App.reheader, 0); // the bar at the top moves with every answer
+  }
+  // a game or a poker hand ended. o: { t: 'You won', f: one true thing about it } or, for a hand, { net, good, all }
+  function played(k, o) {
+    var pl = st().plan; if (!pl || pl.d !== today()) return;
+    var it = cur && cur.k === k && cur.kind === 'play' ? cur : pl.items.filter(function (i) { return i.k === k && i.kind === 'play' && !i.skip && !isDone(i); })[0]; if (!it) return;
+    it.n++; if (o.t) it.res = [o.t, o.f]; else { it.net = (it.net || 0) + o.net; it.ok += o.good; it.all = (it.all || 0) + o.all; }
+    App.save(); if (cur) setTimeout(App.reheader, 0);
   }
   // you overruled the phone's grading on the answer just given: count it the way you said
   var last = null;
@@ -104,6 +111,8 @@ var PC = (function () {
     if (!sp) return null;
     return stepItem(k, sp, r !== null && r >= .9 ? 'You got ' + Math.round(r * 100) + '% right lately, so you’re ready for something harder.' : 'The next step on your ' + NAME[k] + ' path' + (sp.stage ? ': ' + sp.stage.toLowerCase() : '') + '.', mins);
   }
+  // a real game against the bot (App.botGame: each section says who you'd play). It's done when the game ends or the time is up; a half-played game is kept
+  function playItem(k, mins) { var g = App.botGame(k); return g && { k: k, kind: 'play', label: g.label, why: g.why, target: g.target, mins: Math.max(4, Math.round(mins)), n: 0, ok: 0, s: 0 }; }
   // step: the exact name on the path, so the item is found again later
   function stepItem(k, sp, why, mins) { var i = item(k, 'step', k === 'mkt' ? sp.label : NAME[k] + ': ' + sp.label.replace(/^Course: /, ''), why, mins); i.step = sp.label; return i; }
   function wordsDue() { var a = 0, b = 0; try { a = LN.due('words'); } catch (e) {} try { b = GL.dueCount(); } catch (e) {} return [a, b]; }
@@ -117,7 +126,7 @@ var PC = (function () {
   function candidates(mins, ctx) {
     var out = [], due = wordsDue();
     var pull = { chess: 1, poker: .85, xq: .75 }; // chess is his favorite, so it comes up a bit more
-    var games = Object.keys(pull).map(function (k) { var w = weak(k); return { score: pull[k] + Math.min(1, lastOn(k) / 4) + (w ? w.r.sev * .5 : 0), make: function () { return subject(k, mins, ctx); } }; });
+    var games = Object.keys(pull).map(function (k) { var w = weak(k); return { score: pull[k] + Math.min(1, lastOn(k) / 4) + (w ? w.r.sev * .5 : 0), k: k, play: function (m) { return playItem(k, m); }, quick: function () { return subject(k, mins, ctx); }, make: function () { return playItem(k, mins * 2) || subject(k, mins, ctx); } }; });
     var lab = steps('mkt')[0]; // Tape School, Macro Desk, Momentum Lab, the ToneBot course: hands-on Markets work beyond questions
     if (lab && (App.S.mkt || {}).answered >= 30) games.push({ score: 1.1 + Math.min(1, (Date.now() - st().lab) / 864e5 / 4) - .5, make: function () { var i = stepItem('mkt', lab, lab.why || 'The next hands-on step on your Markets path.', mins); i.lab = 1; return i; } });
     games.sort(function (a, b) { return b.score - a.score; });
@@ -126,19 +135,24 @@ var PC = (function () {
     return { main: { make: function () { return subject('mkt', mins * 1.4, ctx); } }, games: games, sharp: sharp };
   }
   function build() {
-    var min = minutes(), n = min < 12 ? 3 : min < 25 ? 4 : 5, mins = min / n, ctx = {}, c = candidates(mins, ctx);
-    var list = [c.main].concat(c.games.slice(0, n - 2), c.sharp.slice(0, 1));
-    return { d: today(), min: min, items: list.map(function (x) { return x.make(); }).filter(Boolean) };
+    // AV: more playing than answering. Half the time or more is a real game; the questions around it stay short
+    var min = minutes(), n = min < 12 ? 3 : min < 25 ? 4 : 5, np = n > 4 ? 2 : 1, mins = min / 2 / (n - np), ctx = {}, c = candidates(mins, ctx);
+    var plays = c.games.filter(function (x) { return x.play && x.play(1); }).slice(0, np), due = function (x) { var r = x.quick ? right(x.k) : null; return x.quick && LN.has(x.k) && LN.due(x.k) || (r !== null && r < .75 && weak(x.k) ? .5 : 0); };
+    var rest = c.games.slice().sort(function (a, b) { return due(b) - due(a) || plays.indexOf(a) - plays.indexOf(b); }).slice(0, Math.max(0, n - 2 - plays.length)); // what's fading first, then what you're struggling with, else a subject you're not playing today
+    var list = [c.main.make()].concat(plays.map(function (x) { return x.play(min / 2 / plays.length); }), rest.map(function (x) { var i = x.quick ? x.quick() : x.make(); if (i && (i.kind === 'review' || i.kind === 'new')) i.target = Math.min(i.target, 4); return i; }), c.sharp.slice(0, 1).map(function (x) { return x.make(); }));
+    return { d: today(), min: min, items: list.filter(Boolean) };
   }
   function plan() { var p = st(); if (!p.plan || p.plan.d !== today()) { p.plan = build(); App.save(); } return p.plan; }
   function items() { return plan().items.filter(function (i) { return !i.skip && !i.extra; }); }
   function isDone(i) {
     if (i.done) return true;
     var d = i.kind === 'level' ? !!(App.S[i.k] || {}).placed || App.baselines(i.k).length > 0
+      : i.kind === 'play' ? i.n >= i.target || i.s >= i.mins * 60
       : i.kind === 'step' ? i.s >= i.mins * 60 || i.n >= i.target || !steps(i.k).some(function (s) { return i.step === s.label; })
       : i.n >= i.target;
     if (d) i.done = 1; return d;
   }
+  function part(i) { return isDone(i) ? 1 : Math.min(.95, i.kind === 'play' ? Math.max(i.n / i.target, i.s / (i.mins * 60)) : i.n / i.target); } // how far along, 0 to 1
   function next() { return items().filter(function (i) { return !isDone(i); })[0] || null; }
   // an activity ended by itself (a round finished, a lesson was read): that's this item done, if you really worked on it
   function roundOver() { if (cur && (cur.n >= 3 || cur.s >= 60)) cur.done = 1; }
@@ -157,12 +171,13 @@ var PC = (function () {
   // you'd rather do something else for a while: that subject's own item if today has one, else an extra one. The plan keeps its place.
   function jump(k) {
     var all = plan().items.filter(function (i) { return i.k === k && !i.skip && !isDone(i); }), it = all.filter(function (i) { return !i.lab; })[0] || all[0]; if (it) return it;
-    var mins = minutes() / 4; it = GAMES.indexOf(k) >= 0 ? subject(k, mins, { level: 1 }) || item(k, 'weak', 'Practice ' + NAME[k], '', mins) : warm(k, 3);
+    var mins = minutes() / 4; it = playItem(k, mins * 2) || (GAMES.indexOf(k) >= 0 ? subject(k, mins, { level: 1 }) || item(k, 'weak', 'Practice ' + NAME[k], '', mins) : warm(k, 3));
     it.extra = 1; plan().items.push(it); App.save(); return it;
   }
   // what to say when an item is finished: [the score, the most telling true thing about it]
   function recap(i) {
-    if (!i || !i.n) return ['Done', 'That’s one more step on the path.'];
+    if (!i || !i.n) return i && i.kind === 'play' ? ['Good session', 'Your game is saved where you left it.'] : ['Done', 'That’s one more step on the path.'];
+    if (i.kind === 'play') return i.res ? i.res.map(App.esc) : [i.net > 0 ? 'Up $' + i.net : i.net < 0 ? 'Down $' + -i.net : 'Even', i.ok + ' of ' + i.all + ' decisions were good over ' + i.n + ' hand' + (i.n === 1 ? '' : 's') + '. That matters more than the chips.'];
     var x = st().k[i.k] || { t: [], r: [] }, n = Math.min(i.n, 20), acc = i.ok / i.n, was = x.r.slice(0, -n), t = x.t.slice(-n), tw = x.t.slice(0, -n), score = Math.round(i.ok * 10) / 10 + ' of ' + i.n + ' right';
     var a0 = was.length >= 5 ? was.reduce(function (a, b) { return a + b; }, 0) / was.length : null, s1 = t.length >= 4 ? median(t) : 0, s0 = tw.length >= 5 ? median(tw) : 0;
     return [score, acc === 1 && i.n >= 4 ? 'Every one of them.' : a0 !== null && acc >= a0 + .08 ? 'Better than your usual ' + Math.round(a0 * 100) + '%.' : acc >= .7 && s0 && s1 <= s0 * .85 ? 'And quicker: ' + Math.round(s1) + ' seconds an answer, down from ' + Math.round(s0) + '.'
@@ -171,6 +186,7 @@ var PC = (function () {
   // what opens when you tap Start
   function go(i) {
     var k = i.k;
+    if (i.kind === 'play') { var g = App.botGame(k); if (g) return g.go(); }
     if (i.kind === 'level') return App.baseline(k);
     if (i.kind === 'review' || i.kind === 'new') return k === 'mkt' ? MK.learn() : LN.learn(k);
     if (i.kind === 'round') { if (k === 'spell') return SP.round(); if (k === 'words') { var d = wordsDue(); if (d[0] || ML.dayNo() % 2) return LN.learn('words'); var ar = ['Trading', 'Everyday', 'Poker', 'Chess', 'Xiangqi'].filter(function (a) { return GL.left(a) > 0; }); return ar.length ? GL.drill(ar[ML.dayNo() % Math.min(2, ar.length)]) : LN.learn('words'); /* trading and everyday words on alternate days */ } return k === 'math' ? (ML.dayNo() % 3 ? LN.learn('math') : MM.drill()) /* every third day against the clock */ : k === 'street' ? ST.quiz() : WZ.sageQuiz(); }
@@ -228,5 +244,5 @@ var PC = (function () {
       LN.wireStarts(v); App.wireStats(v);
     });
   }
-  return { NAME: NAME, note: note, regrade: regrade, cur: function () { return cur; }, mark: mark, tick: tick, secs: secs, right: right, minutes: minutes, newPerDay: newPerDay, plan: plan, items: items, isDone: isDone, next: next, swap: swap, start: start, stop: stop, go: go, curDone: curDone, roundOver: roundOver, summary: summary, jump: jump, recap: recap, goalScreen: goalScreen, limitScreen: limitScreen, used: used, warnAt: warnAt, over: over, snooze: snooze, screen: screen, st: st };
+  return { NAME: NAME, note: note, played: played, part: part, regrade: regrade, cur: function () { return cur; }, mark: mark, tick: tick, secs: secs, right: right, minutes: minutes, newPerDay: newPerDay, plan: plan, items: items, isDone: isDone, next: next, swap: swap, start: start, stop: stop, go: go, curDone: curDone, roundOver: roundOver, summary: summary, jump: jump, recap: recap, goalScreen: goalScreen, limitScreen: limitScreen, used: used, warnAt: warnAt, over: over, snooze: snooze, screen: screen, st: st };
 })();

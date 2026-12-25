@@ -219,6 +219,8 @@ button.cell{cursor:pointer}button.cell:active{background:var(--panel2)}
 .coach{border-left:0;background:var(--panel);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:6px}
 .coach .h{display:flex;gap:8px;align-items:center;font-weight:600}
 .coach p{font-size:16px}
+.tips{color:var(--muted)}.tips p{color:var(--fg)}.tips p:empty{display:none}.tips[open]>*+*{margin-top:6px}
+.why summary{list-style:none;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer;color:var(--muted);font-weight:400}.why summary::-webkit-details-marker{display:none}.why[open]{flex:1 1 100%}.why span{display:block;font-weight:400;padding-top:6px}.coach .h:has(.why){flex-wrap:wrap}
 .coach .pill{border:0;padding:0;font-size:16px}
 .simp{display:none;align-self:flex-start}.can-simp .simp{display:inline-flex}.simp[hidden]{display:none!important}
 .simpout{background:var(--panel2);border-radius:8px;padding:8px 10px;line-height:1.5}
@@ -336,55 +338,55 @@ button.cell{cursor:pointer}button.cell:active{background:var(--panel2)}
 </div>
 <div id="modal"></div>
 
-<link rel="stylesheet" href="future.css?v=91">
-<script src="chess.js?v=91"></script>
-<script src="core.js?v=91"></script>
-<script src="respell.js?v=91"></script>
-<script src="glossmore.js?v=91"></script>
-<script src="glossary.js?v=91"></script>
-<script src="content.js?v=91"></script>
-<script src="distract.js?v=91"></script>
-<script src="engine.js?v=91"></script>
-<script src="puzzles.js?v=91"></script>
-<script src="chessrep.js?v=91"></script>
-<script src="chess-app.js?v=91"></script>
-<script src="xq-engine.js?v=91"></script>
-<script src="xqbook.js?v=91"></script>
-<script src="xqmore.js?v=91"></script>
-<script src="xq.js?v=91"></script>
-<script src="poker.js?v=91"></script>
-<script src="mktdata.js?v=91"></script>
-<script src="tapedata.js?v=91"></script>
-<script src="momentum.js?v=91"></script>
-<script src="sages.js?v=91"></script>
-<script src="wisdom.js?v=91"></script>
-<script src="think.js?v=91"></script>
-<script src="math.js?v=91"></script>
-<script src="streetdata.js?v=91"></script>
-<script src="street.js?v=91"></script>
-<script src="edge.js?v=91"></script>
-<script src="macro.js?v=91"></script>
-<script src="tape.js?v=91"></script>
-<script src="tonebot.js?v=91"></script>
-<script src="mktideas.js?v=91"></script>
-<script src="mktlearn.js?v=91"></script>
-<script src="mktcards.js?v=91"></script>
-<script src="markets.js?v=91"></script>
-<script src="learn.js?v=91"></script>
-<script src="chesspos.js?v=91"></script>
-<script src="learn-chess.js?v=91"></script>
-<script src="learn-xq.js?v=91"></script>
-<script src="learn-poker.js?v=91"></script>
-<script src="learn-more.js?v=91"></script>
-<script src="roadmap.js?v=91"></script>
-<script src="pace.js?v=91"></script>
-<script src="popmix.js?v=91"></script>
-<script src="house.js?v=91"></script>
-<script src="gamelearn.js?v=91"></script>
-<script src="blackjack.js?v=91"></script>
-<script src="spelling.js?v=91"></script>
-<script src="catan.js?v=91"></script>
-<script src="catan-app.js?v=91"></script>
+<link rel="stylesheet" href="future.css?v=92">
+<script src="chess.js?v=92"></script>
+<script src="core.js?v=92"></script>
+<script src="respell.js?v=92"></script>
+<script src="glossmore.js?v=92"></script>
+<script src="glossary.js?v=92"></script>
+<script src="content.js?v=92"></script>
+<script src="distract.js?v=92"></script>
+<script src="engine.js?v=92"></script>
+<script src="puzzles.js?v=92"></script>
+<script src="chessrep.js?v=92"></script>
+<script src="chess-app.js?v=92"></script>
+<script src="xq-engine.js?v=92"></script>
+<script src="xqbook.js?v=92"></script>
+<script src="xqmore.js?v=92"></script>
+<script src="xq.js?v=92"></script>
+<script src="poker.js?v=92"></script>
+<script src="mktdata.js?v=92"></script>
+<script src="tapedata.js?v=92"></script>
+<script src="momentum.js?v=92"></script>
+<script src="sages.js?v=92"></script>
+<script src="wisdom.js?v=92"></script>
+<script src="think.js?v=92"></script>
+<script src="math.js?v=92"></script>
+<script src="streetdata.js?v=92"></script>
+<script src="street.js?v=92"></script>
+<script src="edge.js?v=92"></script>
+<script src="macro.js?v=92"></script>
+<script src="tape.js?v=92"></script>
+<script src="tonebot.js?v=92"></script>
+<script src="mktideas.js?v=92"></script>
+<script src="mktlearn.js?v=92"></script>
+<script src="mktcards.js?v=92"></script>
+<script src="markets.js?v=92"></script>
+<script src="learn.js?v=92"></script>
+<script src="chesspos.js?v=92"></script>
+<script src="learn-chess.js?v=92"></script>
+<script src="learn-xq.js?v=92"></script>
+<script src="learn-poker.js?v=92"></script>
+<script src="learn-more.js?v=92"></script>
+<script src="roadmap.js?v=92"></script>
+<script src="pace.js?v=92"></script>
+<script src="popmix.js?v=92"></script>
+<script src="house.js?v=92"></script>
+<script src="gamelearn.js?v=92"></script>
+<script src="blackjack.js?v=92"></script>
+<script src="spelling.js?v=92"></script>
+<script src="catan.js?v=92"></script>
+<script src="catan-app.js?v=92"></script>
 <script>
 window.addEventListener('error', function (e) {
   try { (window.__errs = window.__errs || []).push(new Date().toISOString().slice(0, 16) + ' ' + (e.message || e) + (e.filename ? ' @' + e.filename.split('/').pop().split('?')[0] + ':' + e.lineno : '')); if (window.__errs.length > 30) window.__errs.shift(); } catch (x) {}

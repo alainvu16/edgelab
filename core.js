@@ -473,7 +473,7 @@ var App = (function () {
     h.innerHTML = '<div class="hl">' + (canBack || up ? '<button class="back" aria-label="Back" id="bk"><svg viewBox="0 0 12 21" width="12" height="21" aria-hidden="true"><path d="M10.5 1.5 1.5 10.5l9 9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '') + '</div>' +
       '<div class="crumb">' + esc(title === 'Home' ? 'Today' : title) + '</div><div class="hr">' +
       (run ? '<button class="hbtn" id="qpn">Switch</button>' : on ? '<button class="timer" id="tm" aria-label="Session timer"></button>' : canBack && typeof PC !== 'undefined' && PC.over() ? '<button class="timer low" id="lim" aria-label="Past your daily limit">' + Math.floor(PC.used()) + ' min</button>' : !canBack && !up ? '<button class="hbtn" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#i-gear"/></svg></button>' : '') + '</div>' +
-      (run && QP.today ? '<div class="planbar" role="img" aria-label="Today’s plan">' + PC.items().map(function (i) { var d = PC.isDone(i); return '<i><b style="width:' + (d ? 100 : Math.min(95, Math.round(i.n / i.target * 100))) + '%"></b></i>'; }).join('') + '</div>' + HS.barHTML(PC.cur()) : '');
+      (run && QP.today ? '<div class="planbar" role="img" aria-label="Today’s plan">' + PC.items().map(function (i) { var d = PC.isDone(i); return '<i><b style="width:' + (d ? 100 : Math.round(PC.part(i) * 100)) + '%"></b></i>'; }).join('') + '</div>' + HS.barHTML(PC.cur()) : '');
     if (run) $('#qpn').onclick = switchSheet;
     if (canBack || up) $('#bk').onclick = goBack;
     if ($('#gear').id) $('#gear').onclick = settingsScreen;
@@ -658,6 +658,7 @@ var App = (function () {
       var score = (1 - Math.min(1, Math.max(0, prog[k]))) * 0.8 + Math.min(1, sev) * 0.8 - (QP.blocks[k] || 0) * 0.45 - hoursOf(k) / HOUR_GOAL * 0.3 + Math.random() * 0.35 + (k === 'chess' ? 0.3 : 0); // Oct 18: chess is his favorite, so it comes up a bit more
       if (!best || score > best.score) best = { k: k, score: score };
     });
+    var pg = gamePick(best.k, .5); if (pg) return pg;
     /* Oct 17: learn in order — 8 of 10 picks are the next step on the path, the rest is variety */ if (typeof RM !== 'undefined' && Math.random() < 0.8) { try { var ns = RM.nextStep(best.k); if (ns && !recentHas('qpLabel', ns.label)) return { k: best.k, label: ns.label, why: 'Next step on your path to an edge.', go: ns.go, quota: 3 }; } catch (e) {} }
     var bl = mods[best.k].quick(), bf = bl.filter(function (a) { return !recentHas('qpLabel', a.label); }), a = weighted(bf.length ? bf : bl);
     a.k = best.k; return a;
@@ -668,8 +669,12 @@ var App = (function () {
     for (var i = 0; i < list.length; i++) { r -= (list[i].w || 1); if (r <= 0) { a = list[i]; break; } }
     return a;
   }
+  // a real game against the bot, for the sections that have one: { label, why, target, go }. Never two games of the same section in a row
+  function botGame(k) { try { return mods[k] && mods[k].game ? mods[k].game() : null; } catch (e) { return null; } }
+  function gamePick(k, share) { var g = (QP.cur || {}).game === k || Math.random() > share ? null : botGame(k); return g && { k: k, game: k, label: g.label, why: g.why, go: g.go, quota: g.target }; }
   // Play now inside one section (Oct 18): stays in that subject, mostly the next step on its path, the rest from its own mix
   function sectionPick(k) {
+    var pg = gamePick(k, .6); if (pg) return pg;
     if (typeof RM !== 'undefined' && Math.random() < 0.6) { try { var ns = RM.nextStep(k); if (ns && !recentHas('qpLabel', ns.label)) return { k: k, label: ns.label, why: 'Next step on your ' + qname(k) + ' path.', go: ns.go, quota: 3 }; } catch (e) {} }
     var all = mods[k].quick(), list = all.filter(function (a) { return !recentHas('qpLabel', a.label); });
     var a = weighted(list.length ? list : all); a.k = k; return a;
@@ -717,7 +722,7 @@ var App = (function () {
     var n = FACETS.length - 1, lit = Math.round(n * full), old = before === undefined ? lit : Math.round(n * before);
     return '<svg class="knight' + (full >= 1 ? ' full' : '') + '" viewBox="7 -4 84 102" width="' + Math.round(size * .82) + '" height="' + size + '" aria-hidden="true">' + FACETS.map(function (f, i) { return f[2] ? '<path class="eye" d="' + f[1] + '"/>' : '<path d="' + f[1] + '"' + (i < lit ? ' style="fill:' + f[0] + (i >= old ? ';--f:' + f[0] + ';animation:lit .5s ' + (250 + (i - old) * 60) + 'ms both' : '') + '"' : '') + '/>'; }).join('') + '</svg>';
   }
-  function dayFull(but) { var a = PC.items(); return a.length ? a.reduce(function (s, i) { return s + (i === but ? 0 : PC.isDone(i) ? 1 : Math.min(.9, i.n / i.target)); }, 0) / a.length : 0; }
+  function dayFull(but) { var a = PC.items(); return a.length ? a.reduce(function (s, i) { return s + (i === but ? 0 : PC.part(i)); }, 0) / a.length : 0; }
   function weekDots() { // the last 7 days: filled if you trained
     var log = S.dayLog || {}, h = ''; for (var i = 6; i >= 0; i--) { var d = addDays(new Date(), -i); h += '<span class="' + (log[dayKey(d)] ? 'on' : '') + (i ? '' : ' now') + '"><i></i>' + 'SMTWTFS'.charAt(d.getDay()) + '</span>'; } return '<div class="dots" aria-hidden="true">' + h + '</div>';
   }
@@ -975,6 +980,12 @@ var App = (function () {
   // no indicator, hint or learn-mode highlight) counts as an answer; other moves still get graded but don't count.
   var moveMode = '';
   function coachMove(grade, text, extra, helped) { moveMode = helped ? 'helped' : ({ best: 1, great: 1, right: 1 }[grade] ? 'count' : 'skip'); try { return coachHTML(grade, text, extra); } finally { moveMode = ''; } }
+  // during a game: a full note only for a move worth fixing. A good move gets its grade, and the reason folds away
+  function coachPlay(grade, text, helped, count) { var ok = { best: 1, great: 1, good: 1 }[grade], show = count ? coachHTML : coachMove; return ok ? show(grade, '', '<details class="why"><summary>Why</summary><span>' + text + '</span></details>', helped) : show(grade, text, null, helped); }
+  function gameOver(k, t, f) { if (typeof PC !== 'undefined') PC.played(k, { t: t, f: f }); } // a board game ended: the plan's Play item is done
+  // what to look at this turn: folded, and it stays the way you leave it
+  function tips(html) { return '<details class="more pickself tips"' + (S.tips ? ' open' : '') + '><summary>What to look at' + CHEV + '</summary>' + html + '</details>'; }
+  document.addEventListener('toggle', function (e) { if (e.target.classList && e.target.classList.contains('tips')) S.tips = e.target.open ? 1 : 0; }, true);
   function coachNote(grade, text, extra) { return coachMove(grade, text, extra, true); } // summaries (round done, line learned, biggest swing): shown, never counted
   function coachHTML(grade, text, extra) {
     var counted = grade && grade !== 'info' && (moveMode === 'skip' || moveMode === 'helped' ? 'nocount' : tally());
@@ -982,7 +993,7 @@ var App = (function () {
     var fade = counted === true ? fadeNote(grade) : '';
     var g = GRADES[grade] || GRADES.info;
     if (grade === 'wrong' && Date.now() - idkAt < 1500) g = ['ok', 'Here’s how it works'];
-    return '<div class="coach ' + g[0] + '" data-g="' + grade + '"><div class="h"><span class="pill ' + g[0] + '">' + g[1] + '</span>' + (extra || '') + '</div><p>' + text + '</p>' + (grade !== 'info' ? '<button class="btn sm ghost simp" type="button">Explain it simpler</button><div class="simpout small" hidden></div>' : '') + fade + '</div>';
+    return '<div class="coach ' + g[0] + '" data-g="' + grade + '"><div class="h"><span class="pill ' + g[0] + '">' + g[1] + '</span>' + (extra || '') + '</div>' + (text ? '<p>' + text + '</p>' : '') + (grade !== 'info' && text ? '<button class="btn sm ghost simp" type="button">Explain it simpler</button><div class="simpout small" hidden></div>' : '') + fade + '</div>';
   }
 
   // ---------- "explain like I'm 5": rewrite any coach note in kid-simple words ----------
@@ -1080,12 +1091,12 @@ var App = (function () {
   function first(t) { return (/^.*?[.!?](?=\s|$)/.exec(t) || [t])[0]; } // just the first sentence
   function home() {
     root('Today', function (v) {
-      var its = PC.items(), nx = PC.next(), done = its.filter(PC.isDone).length, left = its.filter(function (i) { return !PC.isDone(i); }).reduce(function (a, i) { return a + Math.max(1, Math.round(i.mins * (1 - Math.min(.9, i.n / i.target)))); }, 0), sk = streak(), x = PC.summary();
+      var its = PC.items(), nx = PC.next(), done = its.filter(PC.isDone).length, left = its.filter(function (i) { return !PC.isDone(i); }).reduce(function (a, i) { return a + Math.max(1, Math.round(i.mins * (1 - PC.part(i)))); }, 0), sk = streak(), x = PC.summary();
       homeDay = dayKey(new Date()); if (HS.settle()) setTimeout(function () { toast(HS.said()); }, 0);
       v.innerHTML = '<div class="large"><div class="grow"><p class="foot" style="padding:0">' + new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) + '</p><h1>Today</h1></div>' + (sk >= 2 ? '<span class="streak">' + sk + ' days in a row</span>' : '') + '</div>' + quoteHTML() +
         '<section class="hero"><button class="planrow" id="plan" aria-label="See today’s plan">' + knight(nx ? 72 : 110, dayFull()) + '<span class="grow"><b>' + (nx ? done + ' of ' + its.length + ' done' : 'Done for today') + '</b><span>' + (nx ? 'About ' + left + ' min left' : 'See what you did') + '</span></span>' + CHEV + '</button>' +
         (nx ? '<div class="row" style="flex-wrap:nowrap;gap:14px">' + tile(nx.k) + '<div class="grow"><h2>' + esc(nx.label) + '</h2><p class="mute">' + esc(first(nx.why)) + '</p></div></div>' +
-            '<button class="btn primary big" id="go">' + (nx.n || done ? 'Continue' : 'Start') + '</button><div class="links">' + (HS.canBet(nx) ? '<button class="btn ghost sm" id="bet">Bet on it</button>' : '') + '<button class="btn ghost sm" id="swap">Switch</button></div>'
+            '<button class="btn primary big" id="go">' + (nx.n || nx.s >= 20 || done ? 'Continue' : 'Start') + '</button><div class="links">' + (HS.canBet(nx) ? '<button class="btn ghost sm" id="bet">Bet on it</button>' : '') + '<button class="btn ghost sm" id="swap">Switch</button></div>'
           : '<div><p class="mute">' + x.answers + ' answers' + (x.right === null ? '' : ', ' + x.right + '% right') + '. ' + (x.tomorrow ? 'Tomorrow starts with ' + x.tomorrow + ' review' + (x.tomorrow === 1 ? '' : 's') + '.' : 'Tomorrow has the next step.') + '</p></div><button class="btn big" id="more">Keep going</button><div class="links"><button class="btn ghost sm" id="swap">Pick something</button></div>') + '</section>' +
         (PC.over() ? '<p class="foot">' + Math.floor(PC.used()) + ' minutes today. Your limit is ' + PC.st().limit + '. The rest keeps until tomorrow.</p>' : '') +
         (saveFail ? '<p class="foot">This phone’s storage is full, so saving failed. Open Settings, Backups.</p>' : '') +
@@ -1260,7 +1271,7 @@ var App = (function () {
 
   return {
     backupScreen: backupScreen, idkBtn: idkBtn, coachFor: coachFor, baselineSave: baselineSave, baselineReport: baselineReport, baselines: baselines, staircase: staircase, coachMove: coachMove, coachNote: coachNote, rating: rating, rate: rate, ratingInfo: ratingInfo, setRating: setRating, freshPick: freshPick, recentHas: recentHas, recentAdd: recentAdd, ghGetJSON: ghGetJSON, ghConnected: function () { return !!(GH.cfg && GH.cfg.token); }, readCode: readCode, makeCode: makeCode, snapshot: snapshot, validState: validState,
-    fill: fill, tile: tile, weakSpots: function () { return focusList(9); }, weakHTML: focusHTML, statsHTML: statsHTML, levelsHTML: levelsHTML, wireStats: wireStats, baseline: baseline, startToday: startToday, reheader: reheader, planReady: function () { return !!(QP.active && QP.today && PC.curDone()); }, S: null, save: save, esc: esc, say: say, sayBtn: sayBtn, $: $, $$: $$, reg: reg, tab: tab, screen: screen, root: root, back: back,
+    botGame: botGame, gameOver: gameOver, coachPlay: coachPlay, tips: tips, fill: fill, tile: tile, weakSpots: function () { return focusList(9); }, weakHTML: focusHTML, statsHTML: statsHTML, levelsHTML: levelsHTML, wireStats: wireStats, baseline: baseline, startToday: startToday, reheader: reheader, planReady: function () { return !!(QP.active && QP.today && PC.curDone()); }, S: null, save: save, esc: esc, say: say, sayBtn: sayBtn, $: $, $$: $$, reg: reg, tab: tab, screen: screen, root: root, back: back,
     modal: modal, closeModal: closeModal, coachHTML: coachHTML, checkpoint: checkpoint, elo: elo, boot: boot,
     game: game, st: function (name) { return App.S[name]; }, engine: engine, celebrate: celebrate, quickPlay: quickPlay, playNow: playNow, sectionTop: sectionTop, cell: cell, wirePlayNow: wirePlayNow, edgeCheck: edgeCheck, setSubj: setSubj, toast: toast, qpActive: function () { return QP.active; }, hoursOf: hoursOf, HOUR_GOAL: HOUR_GOAL, activeDays: function () { return Object.keys(S.dayLog || {}).length; }, addDays: addDays, dayKey: dayKey, streak: function () { return streak(); }, totalHours: function () { var h = S.hours || {}; return Object.keys(h).reduce(function (a, k) { return a + h[k]; }, 0) / 3600000; }, X: function () { return (typeof EXTRA !== 'undefined') ? EXTRA : {}; }
   };
