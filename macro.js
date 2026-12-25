@@ -48,6 +48,7 @@ var MC = (function () {
     { id: 'tariff25', t: 'Tariff shock 2025', when: '2025-04', s: '2025-03', e: '2025-06', story: 'April 2025. Sweeping tariffs are announced and the S&P drops over 10% in two days, then rebounds when they are paused.', ask: 'Which did best through the shock and rebound?', opts: ['XLK', 'XLE', 'XLV', 'IWM'], ans: 'XLK', why: 'The first move punished importers and growth; the rebound after the pause went straight back into tech leadership. Fade the first day.' }
   ];
   (App.X().macroChains || []).forEach(function (c) { CHAINS.push(c); });
+  if (typeof applyDistract === 'function') applyDistract(CHAINS.map(function (c) { return c.q; }), 0, 1);
   (App.X().events || []).forEach(function (e) { EVENTS.push(e); });
   function checkEvents() { // verify answers against data at runtime; drop any that no longer hold
     return EVENTS.filter(function (e) {
