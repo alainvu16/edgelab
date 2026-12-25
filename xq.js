@@ -260,8 +260,8 @@ var XQ = (function () {
   function home() {
     App.root('Xiangqi', function (v) {
       var x = st(), ee = estElo();
-      v.innerHTML = '<div><span class="eyebrow">Xiangqi · Chinese chess</span><h1>Rating ' + ee.elo + '</h1><p class="mute small">Likely ' + ee.lo + '–' + ee.hi + ' · ' + ee.games + ' rated game' + (ee.games === 1 ? '' : 's') + (ee.prov ? ' · provisional' : '') + ' · Bot level ' + x.level + ' · ' + x.games.w + 'W ' + x.games.l + 'L ' + x.games.d + 'D</p></div>' + App.playNowBtn('xq') +
-        (function () { var r = report()[0]; return '<div class="coach ok"><div class="h"><span class="pill ok">Coach</span></div><p>' + r.text + '</p><button class="btn sm" id="repgo">' + r.action + ' ›</button></div>'; })() +
+      v.innerHTML = App.sectionTop('xq', { sub: 'Chinese chess. Rating ' + ee.elo + (ee.prov ? ', still settling' : ''), rep: report()[0] }) +
+        '<p class="mute small">Likely ' + ee.lo + '–' + ee.hi + ' · ' + ee.games + ' rated game' + (ee.games === 1 ? '' : 's') + ' · Bot level ' + x.level + ' · ' + x.games.w + 'W ' + x.games.l + 'L ' + x.games.d + 'D</p>' +
         '<div class="btns"><button class="btn" id="pl">Play bot</button><button class="btn" id="dr">Move trainer</button><button class="btn" id="ch">Characters</button>' + (XP.length ? '<button class="btn" id="pz">Puzzles</button>' : '') + (BOOK.length ? '<button class="btn" id="ob">Opening book</button>' : '') + '</div>' +
         '<div class="row"><label class="row small"><input type="checkbox" id="lb"' + (x.labels ? ' checked' : '') + '> Show English letters on pieces</label></div>' +
         '<h2>Learn the game</h2><div class="list">' + LESSONS.map(function (l, i) {
