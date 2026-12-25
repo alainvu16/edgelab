@@ -148,6 +148,7 @@ button.cell{cursor:pointer}button.cell:active{background:var(--panel2)}
 .planrow{appearance:none;border:0;background:none;color:var(--fg);font:400 16px var(--body);text-align:left;padding:0;width:100%;cursor:pointer;display:flex;align-items:center;gap:16px}.planrow b{display:block;font:650 21px/1.25 var(--display);letter-spacing:-.01em}.planrow span span{color:var(--mute);font-size:15px}
 .links{display:flex;justify-content:center;gap:6px}.hero .links{margin:-8px 0 -4px}.hero .links .btn.sm{margin:0}.links .btn{flex:1}
 .fin{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:2px 0 6px}.fin .knight{margin-bottom:6px}.fin p{text-wrap:balance}.fin .hsres{padding:0}
+#upd{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(98px + env(safe-area-inset-bottom,0px));z-index:40;white-space:nowrap;border:0;border-radius:99px;padding:11px 18px;font:600 15px var(--body);background:var(--accent);color:var(--accent-ink)}#upd:disabled{background:var(--panel);color:var(--fg);opacity:1}.deep #upd,.run #upd{display:none}
 .finv{font-size:32px;line-height:1.1;letter-spacing:-.02em}.fin .finv,.fin .hsres .v{animation:pop .45s .1s cubic-bezier(.2,1.5,.4,1) both}@keyframes pop{from{opacity:0;transform:scale(.7)}}
 .dots{display:flex;gap:14px;margin:6px 0}.dots span{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:12px;color:var(--mute)}.dots i{width:22px;height:22px;border-radius:50%;background:#3a3a3d}.dots .on i{background:var(--good)}.dots .now{color:var(--fg)}.dots .now i{animation:pop .5s .45s cubic-bezier(.2,1.5,.4,1) both}
 .swgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.swgrid button{appearance:none;border:0;border-radius:14px;background:#3a3a3d;color:var(--fg);font:500 14px var(--body);padding:14px 4px 11px;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer}.swgrid button:active{opacity:.6}.swgrid [aria-current]{box-shadow:inset 0 0 0 2px var(--accent)}
@@ -398,11 +399,30 @@ window.addEventListener('error', function (e) {
 setTimeout(function () { var sp = document.getElementById('splash'); if (sp) { sp.classList.add('off'); setTimeout(function () { sp.remove(); }, 150); } }, 0);
 App.boot();
 if ('serviceWorker' in navigator) {
-  // an update that lands while you're still on the first screen loads right away; after that it waits for the next open, never mid-question
-  var hadSW = !!navigator.serviceWorker.controller, openAt = Date.now(), touched = false;
-  document.addEventListener('pointerdown', function () { touched = true; }, { once: true, capture: true });
-  navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadSW && !touched && Date.now() - openAt < 20000) location.reload(); });
-  navigator.serviceWorker.register('sw.js').catch(function () {});
+  // an update that lands before you touch anything loads right away. After that a sign says it's ready, never mid-question.
+  // Coming back to an app that was never closed counts as opening it: it looks for an update again.
+  var hadSW = !!navigator.serviceWorker.controller, openAt = Date.now(), touched = false, ready = false;
+  function atRest() { return !document.body.classList.contains('deep') && !document.getElementById('modal').innerHTML; }
+  function sign(t) { var u = document.getElementById('upd'); if (!t) { if (u) u.remove(); return; } if (!u) { u = document.createElement('button'); u.id = 'upd'; document.body.appendChild(u); } u.textContent = t; u.disabled = !ready; u.onclick = function () { location.reload(); }; }
+  document.addEventListener('pointerdown', function () { touched = true; }, true);
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (!hadSW) { hadSW = true; return; } ready = true;
+    if (!touched && atRest() && Date.now() - openAt < 60000) location.reload(); else sign('Update ready. Tap to load it');
+  });
+  var wired = false;
+  function wire(reg) {
+    if (!reg || wired) return; wired = true;
+    function watch() { var w = reg.installing; if (!w || !hadSW) return; sign('Getting an update. Keep the app open'); w.addEventListener('statechange', function () { if (w.state === 'redundant' && !ready) sign(''); }); }
+    reg.addEventListener('updatefound', watch); watch();
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') return;
+      if (ready && atRest()) return location.reload();
+      openAt = Date.now(); touched = false; reg.update().catch(function () {});
+    });
+  }
+  // register() waits while an earlier download is still running, so ask for the saved registration first
+  if (hadSW) navigator.serviceWorker.getRegistration().then(wire).catch(function () {});
+  navigator.serviceWorker.register('sw.js').then(wire).catch(function () {});
 }
 </script>
 </body></html>

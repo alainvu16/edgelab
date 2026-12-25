@@ -17,12 +17,13 @@ var PC = (function () {
   function median(a) { var b = a.slice().sort(function (x, y) { return x - y; }), n = b.length; return n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2; }
 
   // reads the saved pace, repairing anything damaged. Checked once per loaded save, then trusted.
-  var checked = null;
+  var checked = null, LIMITS = [30, 45, 60, 90, 0]; // daily limit in minutes, 0 is off
   function st() {
     var S = App.S; if (checked && checked === S.pace) return checked;
     var p = isObj(S.pace) ? S.pace : {}; if (!isObj(p.k)) p.k = {}; if (!isObj(p.days)) p.days = {};
     Object.keys(p.k).forEach(function (k) { var x = p.k[k]; if (!NAME[k] || !isObj(x)) { delete p.k[k]; return; } x.t = nums(x.t, 30, 1, GAP_MAX); x.r = nums(x.r, 20, 0, 1); x.n = num(x.n, x.r.length, 0, 1e7); });
     Object.keys(p.days).forEach(function (d) { var x = p.days[d]; if (!/^\d{4}-\d\d-\d\d$/.test(d) || !Array.isArray(x)) { delete p.days[d]; return; } p.days[d] = [num(x[0], 0, 0, 86400), num(x[1], 0, 0, 1e5), num(x[2], 0, 0, 1e5)]; });
+    if (LIMITS.indexOf(p.limit) < 0) p.limit = 60; if (!isObj(p.nag) || typeof p.nag.d !== 'string') p.nag = { d: '', at: 0 }; p.nag.at = num(p.nag.at, 0, 0, 1440);
     p.goal = [10, 15, 20, 30].indexOf(p.goal) >= 0 ? p.goal : 0; p.lab = num(p.lab, 0, 0, 1e15);
     var ok = isObj(p.plan) && Array.isArray(p.plan.items) && p.plan.items.length && p.plan.items.every(function (i) { return isObj(i) && NAME[i.k] && typeof i.kind === 'string' && typeof i.label === 'string' && typeof i.why === 'string'; });
     if (!ok) p.plan = null; else p.plan.items.forEach(function (i) { i.n = num(i.n, 0, 0, 1e5); i.ok = num(i.ok, 0, 0, 1e5); i.s = num(i.s, 0, 0, 86400); i.target = num(i.target, 8, 1, 60); i.mins = num(i.mins, 4, 1, 60); });
@@ -53,6 +54,11 @@ var PC = (function () {
     r[r.length - 1] = credit; day()[2] += diff; last.it.ok += diff; if (last.bet) HS.regrade(diff); if (cur) setTimeout(App.reheader, 0);
   }
   function tick(ms) { day()[0] += ms / 1000; if (cur) cur.s += ms / 1000; }
+  // the daily limit: every training screen and side game counts. It warns, then again after each 15 more minutes. It never locks.
+  function used() { return day()[0] / 60; }
+  function warnAt() { var p = st(); return !p.limit ? Infinity : p.nag.d === today() ? Math.max(p.limit, p.nag.at) : p.limit; }
+  function over() { var p = st(); return !!p.limit && used() >= p.limit; }
+  function snooze() { st().nag = { d: today(), at: Math.min(1440, used() + 15) }; App.save(); }
   function secs(k) { var x = st().k[k]; return x && x.t.length >= MIN_T ? Math.max(4, median(x.t)) : GUESS[k]; }
   function right(k) { var x = st().k[k]; return x && x.r.length >= MIN_R ? x.r.reduce(function (a, b) { return a + b; }, 0) / x.r.length : null; }
   // minutes a day: your choice, or what you usually do (middle of your last 7 training days), between 10 and 30
@@ -205,6 +211,13 @@ var PC = (function () {
       $$('[data-gl]', v).forEach(function (b) { b.onclick = function () { p.goal = +b.dataset.gl; App.save(); $$('[data-gl]', v).forEach(function (x) { x.setAttribute('aria-pressed', x === b); }); App.toast('Goal: ' + minutes() + ' minutes a day'); }; });
     });
   }
+  function limitScreen() {
+    App.screen('Daily limit', function (v) {
+      var p = st();
+      v.innerHTML = '<h1>Daily limit</h1><div><div class="seg" id="ll">' + LIMITS.map(function (m) { return '<button aria-pressed="' + (p.limit === m) + '" data-ll="' + m + '">' + (m ? m + ' min' : 'Off') + '</button>'; }).join('') + '</div><p class="foot">' + Math.floor(used()) + ' minutes today, side games included. At the limit you get a warning at the next natural pause, then another every 15 minutes. It never locks you out.</p></div>';
+      $$('[data-ll]', v).forEach(function (b) { b.onclick = function () { p.limit = +b.dataset.ll; p.nag = { d: '', at: 0 }; App.save(); $$('[data-ll]', v).forEach(function (x) { x.setAttribute('aria-pressed', x === b); }); App.toast(p.limit ? 'Limit: ' + p.limit + ' minutes a day' : 'Daily limit off'); }; });
+    });
+  }
   function detailScreen() {
     App.screen('Speed and hours', function (v) {
       var p = st(), seen = Object.keys(NAME).filter(function (k) { return p.k[k] && p.k[k].n; }), mr = right('mkt'), left = ML.ORDER.length - ML.memory(App.S.mkt).seen, wk = week();
@@ -215,5 +228,5 @@ var PC = (function () {
       LN.wireStarts(v); App.wireStats(v);
     });
   }
-  return { NAME: NAME, note: note, regrade: regrade, cur: function () { return cur; }, mark: mark, tick: tick, secs: secs, right: right, minutes: minutes, newPerDay: newPerDay, plan: plan, items: items, isDone: isDone, next: next, swap: swap, start: start, stop: stop, go: go, curDone: curDone, roundOver: roundOver, summary: summary, jump: jump, recap: recap, goalScreen: goalScreen, screen: screen, st: st };
+  return { NAME: NAME, note: note, regrade: regrade, cur: function () { return cur; }, mark: mark, tick: tick, secs: secs, right: right, minutes: minutes, newPerDay: newPerDay, plan: plan, items: items, isDone: isDone, next: next, swap: swap, start: start, stop: stop, go: go, curDone: curDone, roundOver: roundOver, summary: summary, jump: jump, recap: recap, goalScreen: goalScreen, limitScreen: limitScreen, used: used, warnAt: warnAt, over: over, snooze: snooze, screen: screen, st: st };
 })();

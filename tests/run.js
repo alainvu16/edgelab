@@ -363,6 +363,22 @@ var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].rep
   }
   if (!PART || PART === 'app') {
   // ---- next day: a fresh plan, and the promised new idea is the one asked
+  // the daily limit: warns, never locks
+  var DAY = "[PC.st().days[App.dayKey(new Date())] || (PC.st().days[App.dayKey(new Date())] = [0, 0, 0])][0][0] = ";
+  p = await open(saves.old()); ok('daily limit starts at 60 minutes, quiet below it', await p.evaluate(function () { return PC.st().limit === 60 && !PC.over() && !document.querySelector('#modal').innerHTML; }));
+  await p.click('#go'); await p.waitForTimeout(500); await p.evaluate(DAY + '61 * 60'); await p.waitForTimeout(300); ok('no warning in the middle of a question', await p.evaluate(function () { return !document.querySelector('#lmstop'); }));
+  await p.evaluate(function () { window.went = 0; App.checkpoint(function () { went++; }); }); await p.waitForTimeout(500); await shot(p, 'limit'); ok('past the limit: a warning at the next pause', /61 minutes today/.test(await p.innerText('#modal')));
+  await p.click('#lmmore'); await p.waitForTimeout(400); ok('15 more minutes carries on where you were', await p.evaluate(function () { return went === 1 && App.qpActive() && !document.querySelector('#modal').innerHTML; }));
+  await p.evaluate(function () { App.checkpoint(function () { went++; }); }); ok('and stays quiet until then', await p.evaluate(function () { return went === 2; }));
+  await p.evaluate(DAY + '77 * 60'); await p.evaluate(function () { App.checkpoint(function () {}); }); await p.waitForTimeout(400); await p.click('#lmstop'); await p.waitForTimeout(900); await shot(p, 'limit-home');
+  ok('Stop for today: back on Today, no second warning, still one screen', await p.evaluate(function () { var m = document.querySelector('#main'); return !App.qpActive() && !document.querySelector('#modal').innerHTML && /Your limit is 60/.test(m.innerText) && m.scrollHeight <= m.clientHeight + 1; }));
+  await p.evaluate(DAY + '95 * 60'); await p.evaluate(function () { App.tab('games'); BJ.screen(); }); await p.waitForTimeout(600); await shot(p, 'limit-game'); ok('side game: minutes shown in the bar, not blocked', await p.evaluate(function () { return !!document.querySelector('#lim') && !document.querySelector('#lmstop'); }));
+  await p.click('#bk'); await p.waitForTimeout(900); ok('leaving a side game past the limit warns', !!(await p.$('#lmstop'))); await p.click('#lmmore'); await p.waitForTimeout(400);
+  await p.evaluate(function () { App.tab('home'); }); await p.click('#gear'); await p.waitForTimeout(400); await p.click('#ss5'); await p.waitForTimeout(400); await shot(p, 'limit-settings'); await p.click('[data-ll="0"]'); ok('the limit can be switched off', await p.evaluate(function () { return PC.st().limit === 0 && !PC.over() && PC.warnAt() === Infinity; }));
+  await p.click('[data-ll="30"]'); await p.evaluate(DAY + '(30 * 60 - .5)'); await p.evaluate(function () { App.tab('games'); BJ.screen(); }); await p.mouse.click(5, 400); await p.waitForFunction(function () { return /Finish this one/.test((document.querySelector('#qtoast') || {}).textContent); }); ok('playing time counts up to the limit by itself', await p.evaluate(function () { return PC.over() && !!document.querySelector('#lim'); }));
+  ok('Limit: no errors', !p.errs.length, p.errs); await p.context().close();
+  p = await open((function () { var s = saves.old(); s.pace = { limit: 'x', nag: 7, days: [], k: 3 }; return s; })()); ok('damaged limit: repaired', await p.evaluate(function () { return PC.st().limit === 60 && PC.warnAt() === 60; }) && !p.errs.length, p.errs); await p.context().close();
+
   p = await open((function () { var s = saves.old(); s.pace = { k: {}, days: {}, goal: 0, plan: { d: '2020-01-01', items: [{ k: 'mkt', kind: 'new', label: 'x', why: 'y', n: 3 }] } }; return s; })());
   ok('a new day builds a new plan', await p.evaluate(function () { return PC.plan().d === App.dayKey(new Date()) && PC.plan().items[0].label !== 'x'; }));
   ok('the idea Home names is the next new one', await p.evaluate(function () { var m = App.S.mkt, t = ML.dayNo(); Object.keys(m.ideas).forEach(function (i) { m.ideas[i].due = t + 9; }); m.redo = []; m.newN = 0; m.win = Array(10).fill(1); var name = MK.nextIdea(), it = ML.choose(m, MK.Q); return it.why === 'new' && ML.IDEAS[it.id].name === name; }));

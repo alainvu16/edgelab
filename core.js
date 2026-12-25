@@ -418,6 +418,7 @@ var App = (function () {
     old.parentNode.replaceChild(view, old);
     header(top.title, stack.length > 1); document.body.classList.toggle('full', !!top.full); // a game that needs the whole screen hides the bottom bar
     top.fn(view); bigTitle();
+    if (stack.length === 1) setTimeout(function () { if (stack.length === 1 && !$('#modal').innerHTML && limitDue()) limitSheet(); }, 450); // leaving a side game is a natural pause too
     $('#main').scrollTop = 0;
     if (typeof PC !== 'undefined') PC.mark();
   }
@@ -471,13 +472,14 @@ var App = (function () {
     var h = $('#top'), up = !canBack && !!UNDER[curTab], run = QP.active && canBack, on = S.session && S.session.active;
     h.innerHTML = '<div class="hl">' + (canBack || up ? '<button class="back" aria-label="Back" id="bk"><svg viewBox="0 0 12 21" width="12" height="21" aria-hidden="true"><path d="M10.5 1.5 1.5 10.5l9 9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '') + '</div>' +
       '<div class="crumb">' + esc(title === 'Home' ? 'Today' : title) + '</div><div class="hr">' +
-      (run ? '<button class="hbtn" id="qpn">Switch</button>' : on ? '<button class="timer" id="tm" aria-label="Session timer"></button>' : !canBack && !up ? '<button class="hbtn" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#i-gear"/></svg></button>' : '') + '</div>' +
+      (run ? '<button class="hbtn" id="qpn">Switch</button>' : on ? '<button class="timer" id="tm" aria-label="Session timer"></button>' : canBack && typeof PC !== 'undefined' && PC.over() ? '<button class="timer low" id="lim" aria-label="Past your daily limit">' + Math.floor(PC.used()) + ' min</button>' : !canBack && !up ? '<button class="hbtn" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#i-gear"/></svg></button>' : '') + '</div>' +
       (run && QP.today ? '<div class="planbar" role="img" aria-label="Today’s plan">' + PC.items().map(function (i) { var d = PC.isDone(i); return '<i><b style="width:' + (d ? 100 : Math.min(95, Math.round(i.n / i.target * 100))) + '%"></b></i>'; }).join('') + '</div>' + HS.barHTML(PC.cur()) : '');
     if (run) $('#qpn').onclick = switchSheet;
     if (canBack || up) $('#bk').onclick = goBack;
     if ($('#gear').id) $('#gear').onclick = settingsScreen;
     if ($('#tm').id) $('#tm').onclick = sessionSheet;
-    document.body.classList.toggle('run', !!run); // inside a plan or quick play the tab bar steps aside
+    if ($('#lim').id) $('#lim').onclick = function () { limitSheet(); };
+    document.body.classList.toggle('deep', canBack); document.body.classList.toggle('run', !!run); // inside a plan or quick play the tab bar steps aside
     h.classList.remove('scrolled'); bigTitle();
     tickUI();
   }
@@ -498,12 +500,27 @@ var App = (function () {
     if (vis && S.session.active) {
       S.session.used += dt; S.session.sinceBreak += dt; save();
     }
-    if (vis && (!HUBS[curTab] || stack.length > 1) && now - lastTouch < 120000) { logDay(); if (typeof PC !== 'undefined') PC.tick(dt); } // Oct 18: daily games opened from Home count as a training day too
+    if (vis && (!HUBS[curTab] || stack.length > 1) && now - lastTouch < 120000) { logDay(); if (typeof PC !== 'undefined') limitTick(dt); } // Oct 18: daily games opened from Home count as a training day too
     if (vis && !HUBS[curTab] && now - lastTouch < 120000) {
       S.hours = S.hours || {}; S.hours[curTab] = (S.hours[curTab] || 0) + dt;
       if (Math.floor((S.hours[curTab] - dt) / 60000) !== Math.floor(S.hours[curTab] / 60000)) save();
     }
     tickUI();
+  }
+  // ---------- daily limit: a heads-up 5 minutes before, a word when you reach it, then a sheet at the next natural pause ----------
+  function limitTick(dt) {
+    var a = PC.used(), at = PC.warnAt(); PC.tick(dt); var b = PC.used();
+    if (Math.floor(a) !== Math.floor(b)) save(); // side games don't save every minute by themselves
+    if (a < at - 5 && b >= at - 5) toast('5 minutes left before your daily limit');
+    if (a < at && b >= at) { toast(Math.round(b) + ' minutes today. Finish this one, then stop.'); reheader(); }
+  }
+  var LIMIT_LINES = ['The horse is tired. You might be too.', 'The board will still be here tomorrow. So will your rook.', 'Even the casino sends people home. Eventually.', 'Nobody ever won tomorrow by staying up for it.'];
+  function limitDue() { return typeof PC !== 'undefined' && PC.used() >= PC.warnAt(); }
+  function limitSheet(more) {
+    var sh = modal('<div class="fin">' + knight(96, dayFull()) + '<h2 class="finv">' + Math.floor(PC.used()) + ' minutes today</h2><p class="mute">' + LIMIT_LINES[new Date().getDate() % LIMIT_LINES.length] + '</p></div>' +
+      '<button class="btn primary big" id="lmstop">Stop for today</button><button class="btn ghost" id="lmmore">15 more minutes</button>', false);
+    $('#lmstop', sh).onclick = function () { PC.snooze(); S.session.active = false; endRun(); tab('home'); };
+    $('#lmmore', sh).onclick = function () { PC.snooze(); closeModal(); if (more) more(); };
   }
   function tickUI() {
     var t = $('#tm'); if (!t) return;
@@ -574,6 +591,7 @@ var App = (function () {
   // Call at natural pauses (game over, puzzle solved, hand finished).
   function checkpoint(done) {
     var ss = S.session;
+    if (limitDue() && !(QP.active && QP.today && PC.curDone() && !PC.next())) { limitSheet(function () { checkpoint(done); }); return; } // the end of the plan gets its finish first
     if (ss.active && ss.used >= ss.limit * 60000) {
       if (!QP.active) { timesUp(false); return; }
       if (!QP.limitNoted) { QP.limitNoted = true; toast('Your ' + ss.limit + ' minutes are up · quick play keeps going until you stop'); }
@@ -741,7 +759,7 @@ var App = (function () {
     var sheet = modal('<div class="fin">' + (bet ? '<p class="hsn ' + (/hsres dn/.test(bet) ? 'dn' : 'up') + '">' + esc(HS.said()) + '</p>' : '') + knight(150, 1, before) +
       '<h2 class="finv">' + (sk >= 2 ? sk + ' days in a row' : 'Done for today') + '</h2>' + weekDots() +
       '<p class="mute">' + x.answers + ' answers' + (x.right === null ? '' : ', ' + x.right + '% right') + '. ' + (x.tomorrow ? 'Tomorrow starts with ' + x.tomorrow + ' review' + (x.tomorrow === 1 ? '' : 's') + '.' : 'Tomorrow has the next step.') + '</p></div>' +
-      '<button class="btn primary big" id="pdd">Done</button>' + (HS.canLast() ? '<button class="btn big" id="pdl">Last call: ' + HS.usd(HS.lastStake()) + ' on one question</button>' : '<button class="btn ghost" id="pdk">Keep going</button>'), false);
+      '<button class="btn primary big" id="pdd">Done</button>' + (PC.over() ? '' : HS.canLast() ? '<button class="btn big" id="pdl">Last call: ' + HS.usd(HS.lastStake()) + ' on one question</button>' : '<button class="btn ghost" id="pdk">Keep going</button>'), false);
     $('#pdd', sheet).onclick = function () { closeModal(); tab('home'); };
     $('#pdl', sheet).onclick = function () { closeModal(); HS.lastCall(); };
     $('#pdk', sheet).onclick = function () { closeModal(); quickPlay(); };
@@ -1039,11 +1057,11 @@ var App = (function () {
   function screen0() { return window.screen.width + '×' + window.screen.height + ', view ' + innerWidth + '×' + innerHeight + (navigator.standalone ? ', app' : ''); }
   function settingsScreen() {
     screen('Settings', function (v) {
-      v.innerHTML = '<h1>Settings</h1><div class="group">' + cell('id="ss0"', 'pace', 'Daily goal', '', PC.minutes() + ' min') + cell('id="ss1"', 'edge', 'Sessions, breaks and look') + cell('id="ss3"', 'think', 'Celebrations', '', S.fx === false ? 'Off' : 'On') + cell('id="ss4"', 'house', 'The House', 'Play-money bets on your plan', HS.on() ? 'On' : 'Off') + '</div>' +
+      v.innerHTML = '<h1>Settings</h1><div class="group">' + cell('id="ss0"', 'pace', 'Daily goal', '', PC.minutes() + ' min') + cell('id="ss5"', 'path', 'Daily limit', 'A warning, never a lock', PC.st().limit ? PC.st().limit + ' min' : 'Off') + cell('id="ss1"', 'edge', 'Sessions, breaks and look') + cell('id="ss3"', 'think', 'Celebrations', '', S.fx === false ? 'Off' : 'On') + cell('id="ss4"', 'house', 'The House', 'Play-money bets on your plan', HS.on() ? 'On' : 'Off') + '</div>' +
         '<div class="group">' + cell('id="ss2"', 'cloud', 'Backups', 'Daily copies, GitHub, backup code') + '</div>' +
         '<div><div class="group"><button class="cell" id="reset" style="color:var(--bad);justify-content:center">Reset all progress…</button></div><p class="foot">Starts every subject over. A safety copy is saved first, so you can restore it from Backups.</p></div>' +
         '<p class="foot" style="text-align:center"><span id="cs">' + (cloudStatus === 'ok' ? 'Progress synced to your account.' : saveFail ? 'This phone’s storage is full, so saving failed. Open Backups.' : 'Progress saves on this phone.') + '</span> Market questions are for learning, not investment advice.<br>Edge Lab ' + esc(((document.querySelector('script[src*="core.js"]') || {}).src || '').split('v=')[1] || '') + '<br><span style="font-size:11px">Screen ' + screen0() + '</span></p>';
-      $('#ss0', v).onclick = PC.goalScreen;
+      $('#ss0', v).onclick = PC.goalScreen; $('#ss5', v).onclick = PC.limitScreen;
       $('#ss1', v).onclick = sessionSheet;
       $('#ss2', v).onclick = backupScreen; $('#ss4', v).onclick = HS.screen;
       $('#ss3', v).onclick = function () { S.fx = S.fx === false; save(); if (S.fx) celebrate('level'); draw(); };
@@ -1069,6 +1087,7 @@ var App = (function () {
         (nx ? '<div class="row" style="flex-wrap:nowrap;gap:14px">' + tile(nx.k) + '<div class="grow"><h2>' + esc(nx.label) + '</h2><p class="mute">' + esc(first(nx.why)) + '</p></div></div>' +
             '<button class="btn primary big" id="go">' + (nx.n || done ? 'Continue' : 'Start') + '</button><div class="links">' + (HS.canBet(nx) ? '<button class="btn ghost sm" id="bet">Bet on it</button>' : '') + '<button class="btn ghost sm" id="swap">Switch</button></div>'
           : '<div><p class="mute">' + x.answers + ' answers' + (x.right === null ? '' : ', ' + x.right + '% right') + '. ' + (x.tomorrow ? 'Tomorrow starts with ' + x.tomorrow + ' review' + (x.tomorrow === 1 ? '' : 's') + '.' : 'Tomorrow has the next step.') + '</p></div><button class="btn big" id="more">Keep going</button><div class="links"><button class="btn ghost sm" id="swap">Pick something</button></div>') + '</section>' +
+        (PC.over() ? '<p class="foot">' + Math.floor(PC.used()) + ' minutes today. Your limit is ' + PC.st().limit + '. The rest keeps until tomorrow.</p>' : '') +
         (saveFail ? '<p class="foot">This phone’s storage is full, so saving failed. Open Settings, Backups.</p>' : '') +
         (progressScore(S) === 0 ? '<div class="group">' + cell('id="rsc"', 'cloud', 'Moving from another device?', 'Paste your backup code') + '</div>' : '');
       $('#go', v).onclick = startToday; $('#bet', v).onclick = startBet; $('#more', v).onclick = function () { quickPlay(); }; $('#swap', v).onclick = switchSheet; $('#plan', v).onclick = planSheet;
