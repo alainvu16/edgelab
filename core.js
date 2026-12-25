@@ -1017,7 +1017,7 @@ var App = (function () {
     root('Home', function (v) {
       var its = PC.items(), nx = PC.next(), done = its.filter(PC.isDone).length, left = its.filter(function (i) { return !PC.isDone(i); }).reduce(function (a, i) { return a + Math.max(1, Math.round(i.mins * (1 - Math.min(.9, i.n / i.target)))); }, 0), sk = streak(), x = PC.summary();
       homeDay = dayKey(new Date());
-      v.innerHTML = '<div class="large"><div class="grow"><p class="foot" style="padding:0">' + new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) + '</p><h1>Today</h1></div>' + (sk >= 2 ? '<span class="streak">' + sk + ' days in a row</span>' : '') + '</div>' +
+      v.innerHTML = '<div class="large"><div class="grow"><p class="foot" style="padding:0">' + new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) + '</p><h1>Today</h1></div>' + (sk >= 2 ? '<span class="streak">' + sk + ' days in a row</span>' : '') + '</div>' + quoteHTML() +
         (nx ? '<section class="hero"><div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:14px">' + tile(nx.k) + '<div class="grow"><h2>' + esc(nx.label) + '</h2><p class="mute">' + esc(nx.why) + '</p></div></div>' +
             '<button class="btn primary big" id="go">' + (nx.n || done ? 'Continue' : 'Start') + '</button><button class="btn ghost sm" id="swap">Pick something else for me</button></section>'
           : '<section class="hero"><h2>Today’s plan is done</h2><p class="mute">' + x.answers + ' answers' + (x.right === null ? '' : ', ' + x.right + '% right') + ', ' + x.mins + ' minutes. ' + (x.tomorrow ? 'Tomorrow starts with ' + x.tomorrow + ' review' + (x.tomorrow === 1 ? '' : 's') + '.' : 'Tomorrow has the next step.') + '</p><button class="btn big" id="more">Keep going</button></section>') +
@@ -1028,7 +1028,7 @@ var App = (function () {
         '<div><h3 class="gh">You</h3><div class="group">' + cell('id="pace"', 'pace', 'Progress', PC.minutes() + ' minutes a day, sized to your speed') +
           (typeof RM !== 'undefined' ? cell('id="path"', 'path', 'Path to an edge', 'Every step in all four subjects') : '') +
           (typeof EG !== 'undefined' ? cell('id="edgechip"', 'edge', 'Keep your edge', EG.chipText()) : '') + '</div></div>' +
-        gamesHTML() + quoteHTML() +
+        gamesHTML() +
         '<p class="foot" style="text-align:center"><span id="cs">' + (cloudStatus === 'ok' ? 'Progress synced to your account.' : saveFail ? 'This phone’s storage is full, so saving failed. Open Settings, Backups.' : 'Progress saves on this phone.') + '</span> Market questions are for learning, not investment advice.</p>';
       $('#go', v).onclick = startToday; $('#more', v).onclick = function () { quickPlay(); };
       $('#swap', v).onclick = function () { var a = PC.next(); if (PC.swap() === a) toast('That’s the last one for today'); redraw(); };
@@ -1136,7 +1136,7 @@ var App = (function () {
     var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', k ? '#0a0f2e' : '#000000');
   }
   function boot() {
-    getWorker();
+    setTimeout(getWorker, 1500); // the chess and xiangqi engine loads after Home is up, so it never slows the opening; a game started sooner loads it itself
     setTimeout(cloudInit, 0);
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
     if (window.claude && window.claude.use) window.claude.use('sample').then(function (f) { if (f) { sampleFn = f; document.body.classList.add('can-simp'); } }, function () {});

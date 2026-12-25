@@ -42,6 +42,7 @@ var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].rep
   p = await open(saves.old()); pl = await plan(p);
   ok('old save: all progress kept', await p.evaluate(function () { var S = App.S; return S.mkt.answered === 82 && S.mkt.xp === 600 && Object.keys(S.mkt.q).length === 82 && S.chess.games.l === 5 && S.poker.right === 40 && Object.keys(S.dayLog).length === 11; }));
   ok('old save: reviews come first', pl[0].kind === 'review', pl); ok('old save: no subject twice', new Set(pl.map(function (i) { return i.k + (i.k === 'mkt' ? i.kind : ''); })).size === pl.length, pl);
+  ok('the quote is at the top, above the first item', await p.evaluate(function () { return document.querySelector('#qod').getBoundingClientRect().bottom <= document.querySelector('.hero').getBoundingClientRect().top; }));
   ok('old save: gets the new look, once', await p.evaluate(function () { return App.S.skin === 'app' && !document.documentElement.dataset.skin; })); await shot(p, 'home');
   var tabs = ['chess', 'xq', 'poker', 'mkt']; for (var t of tabs) { await p.click('#tabs [data-tab=' + t + ']'); await p.waitForTimeout(120); await shot(p, t); }
   await p.click('#tabs [data-tab=home]'); await p.click('#pace'); await p.waitForTimeout(450); await shot(p, 'progress-new'); await p.click('#bk'); await p.waitForTimeout(450);
@@ -102,7 +103,7 @@ var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].rep
 
   // ---- offline, and updating
   p = await open(saves.old(), { serviceWorkers: 'allow' }); await p.waitForFunction(function () { return navigator.serviceWorker.controller; }); await p.context().setOffline(true); await new Promise(function (r) { server.close(r); server.closeAllConnections(); });
-  var t0 = Date.now(); await p.reload(); await p.waitForSelector('#go'); var ms = Date.now() - t0; ok('opens with no internet (' + ms + ' ms)', ms < 3000, ms);
+  var t0 = Date.now(); await p.reload(); await p.waitForSelector('#go'); var ms = Date.now() - t0; await p.waitForTimeout(250); ok('the logo leaves as soon as Home is ready', await p.evaluate(function () { return !document.getElementById('splash'); })); ok('opens with no internet (' + ms + ' ms)', ms < 3000, ms);
   await p.click('#go'); await p.waitForTimeout(500); await answer(); ok('works with no internet, no errors', !p.errs.length && (await plan(p))[0].n === 1, p.errs);
   await browser.close();
   console.log('\n' + pass + ' passed, ' + fails.length + ' failed' + (fails.length ? ': ' + fails.join('; ') : '')); process.exit(fails.length ? 1 : 0);
