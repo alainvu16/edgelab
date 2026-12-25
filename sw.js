@@ -5,8 +5,9 @@ var ASSETS = ["./", "index.html", "future.css", "fonts/jost-latin-400-normal.wof
 // the weekly market data changes without a new app version: use the saved copy now, fetch the newer one for the next open
 var DATA = /\/(mktdata|tapedata)[.]js$/;
 self.addEventListener('install', function (e) {
+  // files already saved by an interrupted try are kept, so closing the app early doesn't start the download over
   // all or nothing: if one file fails, the old version stays in place. ?v= and 'reload' skip every short-term cache, so an update never mixes in old files
-  e.waitUntil(caches.open(CACHE).then(function (c) { return Promise.all(ASSETS.map(function (u) { return fetch(new Request(u + '?v=' + V, { cache: 'reload' })).then(function (r) { if (!r.ok) throw new Error(u + ' ' + r.status); return c.put(u, r); }); })); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(CACHE).then(function (c) { return Promise.all(ASSETS.map(function (u) { return c.match(u).then(function (have) { return have || fetch(new Request(u + '?v=' + V, { cache: 'reload' })).then(function (r) { if (!r.ok) throw new Error(u + ' ' + r.status); return c.put(u, r); }); }); })); }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); })); });
 self.addEventListener('fetch', function (e) {
