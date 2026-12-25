@@ -5,7 +5,7 @@ var TL = (function () {
   var CS = typeof module !== 'undefined' ? require('./cardsim.js') : window.CS, HANDS = 5, POINTS = [3, 2, 1, 0], ORD = [0, 3, 2, 1], S3 = 4;
   function pw(c) { return c < 4 ? 12 : (c >> 2) - 1; } function val(c) { return pw(c) * 4 + ORD[c & 3]; }
   function sorted(h) { return h.slice().sort(function (a, b) { return val(a) - val(b); }); }
-  function create(lv, on) { return start({ lv: lv || [8, 8, 8, 8], on: on || { two: 0 }, hand: 0, score: [0, 0, 0, 0], rank: [], win: -1 }); }
+  function create(g, o) { o = o || {}; return start({ g: 'tienlen', lv: o.lv || [8, 8, 8, 8], on: o.on || { two: 0 }, hand: 0, score: [0, 0, 0, 0], rank: [], win: -1 }); }
   function start(G) { var was = G.rank[0], d = []; for (var c = 0; c < 52; c++) d.push(c); d = CS.shuffle(d); G.h = [0, 1, 2, 3].map(function (i) { return sorted(d.slice(i * 13, i * 13 + 13)); }); G.hand++; G.out = []; G.pile = null; G.gone = [0, 0, 0, 0]; G.rank = []; G.gain = null; G.ph = 'play'; G.must = was === undefined ? 1 : 0; G.cur = was === undefined ? G.h.findIndex(function (h) { return h[0] === S3; }) : was; return G; }
   function kind(cs, on) { // what these cards are, or null
     var s = sorted(cs), n = s.length, r = s.map(pw), v = n && val(s[n - 1]), i; if (!n) return null; if (r[0] === r[n - 1]) return n < 5 ? { t: 'set', n: n, v: v } : null; if (n < 3) return null; if (r[n - 1] === 12 && !(on && on.two)) return null;
@@ -42,7 +42,7 @@ var TL = (function () {
     if (!best) return { pass: 1 }; if (!q) return best; return bs > W.pass + (13 - h.length) * W.slope + (few < 5 ? (5 - few) * W.near : 0) + Math.random() * 2 ? { pass: 1 } : best;
   }
   var E = {
-    copy: function (G) { return { on: G.on, h: G.h.map(function (x) { return x.slice(); }), cur: G.cur, pile: G.pile, gone: G.gone.slice(), rank: G.rank.slice(), out: G.out.slice(), ph: G.ph, score: G.score.slice(), hand: G.hand, must: G.must, win: -1 }; },
+    copy: function (G) { return { g: G.g, on: G.on, h: G.h.map(function (x) { return x.slice(); }), cur: G.cur, pile: G.pile, gone: G.gone.slice(), rank: G.rank.slice(), out: G.out.slice(), ph: G.ph, score: G.score.slice(), hand: G.hand, must: G.must, win: -1 }; },
     hide: function (G, p) { var X = E.copy(G), un = []; G.h.forEach(function (h, i) { if (i !== p) un = un.concat(h); }); un = CS.shuffle(un); G.h.forEach(function (h, i) { if (i !== p) X.h[i] = sorted(un.splice(0, h.length)); }); return X; },
     apply: apply, run: function (G) { for (var n = 0; G.ph === 'play' && n < 500; n++) apply(G, natural(G)); }, util: function (G, p) { var i = G.rank.indexOf(p); return i < 0 ? 0 : POINTS[i]; }
   };
