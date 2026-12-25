@@ -292,7 +292,7 @@ var GL = (function () {
     idx.forEach(function (i) { if (g.box[i] === undefined) { g.box[i] = 0; g.seen[i] = Date.now(); } }); // counts as shown, so Words to Know can quiz it later
     return '<div class="panel kw" style="gap:4px;padding:10px 12px"><span class="eyebrow">Words in this question</span>' + idx.map(function (i) { return '<div class="small"><b>' + App.esc(T[i][0]) + '</b>: ' + App.esc(short(T[i][3])) + '</div>'; }).join('') + '</div>';
   }
-  function currentArea() { var t = document.querySelector('#tabs [aria-current="true"]'); return t ? AREA_OF_TAB[t.dataset.tab] || '' : ''; }
+  function currentArea() { return AREA_OF_TAB[document.body.dataset.area] || ''; }
   function wrap(root) {
     if (!root || !root.querySelectorAll) return;
     var area = currentArea(), seen = {};

@@ -338,10 +338,15 @@ var App = (function () {
   // ---------- navigation ----------
   var mods = {}, curTab = 'home', stack = [];
   function reg(name, mod) { mods[name] = mod; }
+  // the bottom bar: Today, Games, Markets, Progress. Chess, xiangqi and poker are sections of their own that sit one step under Games
+  var HUBS = { home: function () { home(); }, games: function () { gamesScreen(); }, progress: function () { PC.screen(); } }, UNDER = { chess: 'games', xq: 'games', poker: 'games' }, gamesShot = null;
+  function depth() { return stack.length + (UNDER[curTab] ? 1 : 0); }
+  function mark(name) { document.body.dataset.area = name; $$('#tabs button').forEach(function (b) { b.setAttribute('aria-current', b.dataset.tab === (UNDER[name] || name) ? 'true' : 'false'); }); }
   function tab(name) {
+    if (curTab === 'games' && stack.length === 1) gamesShot = ghost();
     curTab = name; stack = []; if (typeof PC !== 'undefined' && !QP.today) PC.stop();
-    $$('#tabs button').forEach(function (b) { b.setAttribute('aria-current', b.dataset.tab === name ? 'true' : 'false'); });
-    if (name === 'home') home(); else { mods[name].home(); offerPlacement(name); }
+    mark(name);
+    if (HUBS[name]) HUBS[name](); else { mods[name].home(); offerPlacement(name); }
   }
   function offerPlacement(name) {
     var m = mods[name], s = App.S[name];
@@ -384,7 +389,7 @@ var App = (function () {
     opts = opts || {};
     if (opts.replace) stack.pop();
     var top = stack[stack.length - 1]; if (top) top.y = $('#main').scrollTop; if (stack.length === 1) rootY = top.y;
-    stack.push({ title: title, fn: fn, under: !top ? null : QP.today && stack.length === 1 && homeShot ? homeShot : ghost() });
+    stack.push({ title: title, fn: fn, under: !top ? (UNDER[curTab] ? gamesShot : null) : QP.today && stack.length === 1 && homeShot ? homeShot : ghost() });
     draw();
   }
   var backTap = false; // true only when the person taps the back arrow or swipes (activities also call back() when a round ends)
@@ -435,19 +440,19 @@ var App = (function () {
     if (was || noSlide || still.matches || document.hidden || !$('#view').children.length) return;
     was = { g: ghost(), n: was0.n };
     requestAnimationFrame(function () {
-      var w = was; was = null; var d = stack.length - w.n; was0 = { n: stack.length };
-      if (!d || (d > 0 && stack.length < 2) || $('#main').classList.contains('drag')) return;
+      var w = was; was = null; var d = depth() - w.n; was0 = { n: depth() };
+      if (!d || (d > 0 && depth() < 2) || $('#main').classList.contains('drag')) return;
       var m = $('#main'); w.g.classList.add(d > 0 ? 'below' : 'above'); m.parentNode.appendChild(w.g); m.classList.add('moving');
       var a = anim(m, d > 0 ? '100%' : '-28%', '0'), b = anim(w.g, '0', d > 0 ? '-28%' : '100%');
       setTimeout(function () { a.cancel(); b.cancel(); w.g.remove(); if (!$('.shot').parentNode) m.classList.remove('moving'); }, 370);
     });
   }
   var was0 = { n: 0 };
-  function settle() { was0 = { n: stack.length }; }
+  function settle() { was0 = { n: depth() }; }
   function swipeBack() {
     var m = $('#main'), t = null;
     function clear() { if (t && t.g) t.g.remove(); m.style.transform = ''; m.classList.remove('moving', 'drag'); t = null; }
-    m.addEventListener('touchstart', function (e) { if (t || e.touches.length !== 1 || stack.length < 2 || e.touches[0].clientX > 24 || $('#modal').innerHTML) return; t = { x: e.touches[0].clientX, y: e.touches[0].clientY, at: Date.now(), on: false }; }, { passive: true });
+    m.addEventListener('touchstart', function (e) { if (t || e.touches.length !== 1 || depth() < 2 || e.touches[0].clientX > 24 || $('#modal').innerHTML) return; t = { x: e.touches[0].clientX, y: e.touches[0].clientY, at: Date.now(), on: false }; }, { passive: true });
     m.addEventListener('touchmove', function (e) {
       if (!t || t.end) return; var dx = e.touches[0].clientX - t.x, dy = Math.abs(e.touches[0].clientY - t.y);
       if (!t.on) { if (dy > 10 && dy > dx) { t = null; return; } if (dx < 8) return; t.on = true; t.g = (stack[stack.length - 1] || {}).under; if (t.g) { t.g.className = 'shot below'; m.parentNode.appendChild(t.g); } m.classList.add('moving', 'drag'); }
@@ -461,19 +466,19 @@ var App = (function () {
     }
     m.addEventListener('touchend', end); m.addEventListener('touchcancel', end);
   }
-  function goBack() { backTap = true; try { back(); } finally { backTap = false; } }
+  function goBack() { if (stack.length === 1 && UNDER[curTab]) { if (QP.active) endRun(); return tab(UNDER[curTab]); } backTap = true; try { back(); } finally { backTap = false; } }
 
   function header(title, canBack) {
-    var h = $('#top'), run = QP.active && canBack, on = S.session && S.session.active;
-    h.innerHTML = '<div class="hl">' + (canBack ? '<button class="back" aria-label="Back" id="bk"><svg viewBox="0 0 12 21" width="12" height="21" aria-hidden="true"><path d="M10.5 1.5 1.5 10.5l9 9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '') + '</div>' +
+    var h = $('#top'), up = !canBack && !!UNDER[curTab], run = QP.active && canBack, on = S.session && S.session.active;
+    h.innerHTML = '<div class="hl">' + (canBack || up ? '<button class="back" aria-label="Back" id="bk"><svg viewBox="0 0 12 21" width="12" height="21" aria-hidden="true"><path d="M10.5 1.5 1.5 10.5l9 9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '') + '</div>' +
       '<div class="crumb">' + esc(title === 'Home' ? 'Today' : title) + '</div><div class="hr">' +
-      (run ? '<button class="hbtn" id="qpn">Skip</button>' + (QP.today ? '' : '<button class="hbtn" id="qpx">Stop</button>') : on ? '<button class="timer" id="tm" aria-label="Session timer"></button>' : !canBack ? '<button class="hbtn" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#i-gear"/></svg></button>' : '') + '</div>' +
+      (run ? '<button class="hbtn" id="qpn">Skip</button>' + (QP.today ? '' : '<button class="hbtn" id="qpx">Stop</button>') : on ? '<button class="timer" id="tm" aria-label="Session timer"></button>' : !canBack && !up ? '<button class="hbtn" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#i-gear"/></svg></button>' : '') + '</div>' +
       (run && QP.today ? '<div class="planbar" role="img" aria-label="Today’s plan">' + PC.items().map(function (i) { var d = PC.isDone(i); return '<i><b style="width:' + (d ? 100 : Math.min(95, Math.round(i.n / i.target * 100))) + '%"></b></i>'; }).join('') + '</div>' + HS.barHTML(PC.cur()) : '');
     if (run) $('#qpn').onclick = function () {
       if (QP.today) { var nx = PC.swap(), lost = HS.settle(); if (lost) { endRun(); var ls = modal(lost + '<button class="btn primary big" id="lsd">Fair enough</button>', false); $('#lsd', ls).onclick = function () { closeModal(); tab('home'); }; } else if (nx) qpLaunch(planPick(nx)); return; }
       var a = qpPick(); var sheet = modal('<div class="grab"></div><h2>Skip to ' + qname(a.k) + '?</h2><p>' + esc(a.label) + '</p><div class="btns"><button class="btn" id="qx">Stay here</button><button class="btn primary" id="qgo">Skip</button></div>'); $('#qgo', sheet).onclick = function () { qpLaunch(a); }; $('#qx', sheet).onclick = closeModal; };
     if (run && !QP.today) $('#qpx').onclick = function () { qpStop(); tab('home'); };
-    if (canBack) $('#bk').onclick = goBack;
+    if (canBack || up) $('#bk').onclick = goBack;
     if ($('#gear').id) $('#gear').onclick = settingsScreen;
     if ($('#tm').id) $('#tm').onclick = sessionSheet;
     document.body.classList.toggle('run', !!run); // inside a plan or quick play the tab bar steps aside
@@ -495,8 +500,8 @@ var App = (function () {
     if (vis && S.session.active) {
       S.session.used += dt; S.session.sinceBreak += dt; save();
     }
-    if (vis && (curTab !== 'home' || stack.length > 1) && now - lastTouch < 120000) { logDay(); if (typeof PC !== 'undefined') PC.tick(dt); } // Oct 18: daily games opened from Home count as a training day too
-    if (vis && curTab !== 'home' && now - lastTouch < 120000) {
+    if (vis && (!HUBS[curTab] || stack.length > 1) && now - lastTouch < 120000) { logDay(); if (typeof PC !== 'undefined') PC.tick(dt); } // Oct 18: daily games opened from Home count as a training day too
+    if (vis && !HUBS[curTab] && now - lastTouch < 120000) {
       S.hours = S.hours || {}; S.hours[curTab] = (S.hours[curTab] || 0) + dt;
       if (Math.floor((S.hours[curTab] - dt) / 60000) !== Math.floor(S.hours[curTab] / 60000)) save();
     }
@@ -660,7 +665,7 @@ var App = (function () {
     if (QP.today && a.item) PC.start(a.item);
     if (a.edge) QP.edge = Math.max(0, (QP.edge || 0) - 1);
     closeModal();
-    if (!mods[a.k]) { tab('home'); } else { curTab = a.k; stack = []; $$('#tabs button').forEach(function (b) { b.setAttribute('aria-current', b.dataset.tab === a.k ? 'true' : 'false'); }); mods[a.k].home(); }
+    if (!mods[a.k]) { tab('home'); } else { curTab = a.k; stack = []; mark(a.k); mods[a.k].home(); }
     a.go();
     if (!QP.today) toast(a.label);
   }
@@ -1033,15 +1038,13 @@ var App = (function () {
             var d = PC.isDone(i); return '<button class="cell' + (d ? ' done' : '') + '" data-it="' + j + '"' + (d ? ' disabled' : '') + '><span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="grow"><span class="t">' + esc(i.label) + '</span></span><span class="end">' + (d ? 'Done' : i.mins + ' min') + '</span></button>';
           }).join('') + '</div></div>' +
         (progressScore(S) === 0 ? '<div class="group">' + cell('id="rsc"', 'cloud', 'Moving from another device?', 'Paste your backup code') + '</div>' : '') +
-        '<div class="group">' + cell('id="games"', 'cards', 'Games', GAMES.map(function (g) { return g.name; }).join(', ') + ' and more') + '</div>' +
-        '<div><h3 class="gh">You</h3><div class="group">' + cell('id="pace"', 'pace', 'Progress', PC.minutes() + ' minutes a day, sized to your speed') +
-          (typeof RM !== 'undefined' ? cell('id="path"', 'path', 'Path to an edge', 'Every step in all four subjects') : '') +
+        '<div><h3 class="gh">You</h3><div class="group">' + (typeof RM !== 'undefined' ? cell('id="path"', 'path', 'Path to an edge', 'Every step in all four subjects') : '') +
           (typeof EG !== 'undefined' ? cell('id="edgechip"', 'edge', 'Keep your edge', EG.chipText()) : '') + '</div></div>' +
         '<p class="foot" style="text-align:center"><span id="cs">' + (cloudStatus === 'ok' ? 'Progress synced to your account.' : saveFail ? 'This phone’s storage is full, so saving failed. Open Settings, Backups.' : 'Progress saves on this phone.') + '</span> Market questions are for learning, not investment advice.</p>';
-      $('#go', v).onclick = startBet; $('#house', v).onclick = HS.screen; $('#games', v).onclick = gamesScreen; $('#more', v).onclick = function () { quickPlay(); };
+      $('#go', v).onclick = startBet; $('#house', v).onclick = HS.screen; $('#more', v).onclick = function () { quickPlay(); };
       $('#swap', v).onclick = function () { var a = PC.next(); if (PC.swap() === a) toast('That’s the last one for today'); redraw(); };
       $$('[data-it]', v).forEach(function (b) { b.onclick = function () { QP.active = QP.today = true; QP.only = null; QP.n = 0; qpLaunch(planPick(its[+b.dataset.it])); }; });
-      $('#rsc', v).onclick = backupScreen; $('#pace', v).onclick = PC.screen; $('#path', v).onclick = RM.home; $('#edgechip', v).onclick = function () { EG.screen(edgeCheck); };
+      $('#rsc', v).onclick = backupScreen; $('#path', v).onclick = RM.home; $('#edgechip', v).onclick = function () { EG.screen(edgeCheck); };
       $('#qod', v).onclick = function () { var m = $('#qodm', v); m.hidden = !m.hidden; };
       if (typeof EG !== 'undefined' && !$('#modal').innerHTML) EG.welcome(edgeCheck);
     });
@@ -1105,9 +1108,10 @@ var App = (function () {
   var GAMES = []; function game(g) { GAMES.push(g); }
   function gamesScreen() {
     screen('Games', function (v) {
-      var list = [{ k: 'chess', group: 'Board', name: 'Chess', text: function () { return 'Lessons, puzzles and bots'; }, go: function () { tab('chess'); } }, { k: 'xq', group: 'Board', name: 'Xiangqi', text: function () { return 'Chinese chess, from the basics up'; }, go: function () { tab('xq'); } }, { k: 'poker', group: 'Cards', name: 'Poker', text: function () { return 'Drills, course and a table of bots'; }, go: function () { tab('poker'); } }].concat(GAMES);
-      v.innerHTML = '<h1>Games</h1>' + list.map(function (g) { return g.group; }).filter(function (g, i, a) { return a.indexOf(g) === i; }).map(function (gr) { return '<div><h3 class="gh">' + gr + '</h3><div class="group">' + list.map(function (g, i) { return g.group === gr ? cell('data-g="' + i + '"', g.k, g.name, g.text()) : ''; }).join('') + '</div></div>'; }).join('') + gamesHTML() +
+      var list = [{ k: 'xq', group: 'Board', name: 'Xiangqi', text: function () { return 'Chinese chess, from the basics up'; }, go: function () { tab('xq'); } }, { k: 'poker', group: 'Cards', name: 'Poker', text: function () { return 'Drills, course and a table of bots'; }, go: function () { tab('poker'); } }].concat(GAMES);
+      v.innerHTML = '<h1>Games</h1><section class="hero"><div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:14px">' + tile('chess') + '<div class="grow"><h2>Chess</h2><p class="mute">Lessons, puzzles, openings and bots, at your level.</p></div></div><button class="btn primary big" id="gchess">Open chess</button></section>' + list.map(function (g) { return g.group; }).filter(function (g, i, a) { return a.indexOf(g) === i; }).map(function (gr) { return '<div><h3 class="gh">' + gr + '</h3><div class="group">' + list.map(function (g, i) { return g.group === gr ? cell('data-g="' + i + '"', g.k, g.name, g.text()) : ''; }).join('') + '</div></div>'; }).join('') + gamesHTML() +
         '<p class="foot">Each game sets its own level from how you play. All of it works offline, and none of it counts against today’s plan.</p>';
+      $('#gchess', v).onclick = function () { tab('chess'); };
       $$('[data-g]', v).forEach(function (b) { b.onclick = list[+b.dataset.g].go; });
       $$('[data-game]', v).forEach(function (b) { b.onclick = function () { ({ vocab: WZ.vocab, think: TH.quiz, books: WZ.library, wisdom: WZ.wisdomScreen, math: function () { MM.drill(); }, street: function () { ST.home(); }, words: function () { GL.drill(); }, mix: function () { quickPlay(); } })[b.dataset.game](); }; });
     });
