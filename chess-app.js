@@ -19,8 +19,7 @@ var CZ = (function () {
 
   function st() {
     var c = App.S.chess;
-    if (c.rating == null) { c.rating = 800; c.solved = {}; c.seen = {}; c.lessons = {}; c.open = {}; c.botLevel = 1; c.games = { w: 0, l: 0, d: 0 }; c.err = { hang: 0, mate: 0, take: 0, other: 0 }; c.peak = 800; c.lossStreak = 0; c.acc = []; }
-    return c;
+    return App.fill(c, { rating: 800, solved: {}, seen: {}, lessons: {}, open: {}, botLevel: 1, games: { w: 0, l: 0, d: 0 }, err: { hang: 0, mate: 0, take: 0, other: 0 }, peak: 800, lossStreak: 0, acc: [] });
   }
 
   // ---------------- puzzles ----------------
@@ -384,7 +383,7 @@ var CZ = (function () {
       var nextL = null; for (var i = 0; i < LESSONS.length; i++) if (!lessonDone(LESSONS[i])) { nextL = i; break; }
       var rep = report()[0];
       var ee = estElo();
-      v.innerHTML = '<div><span class="eyebrow">Chess</span><h1>Rating ' + ee.elo + '</h1><p class="mute small">' + ratingLine() + ' · Puzzle rating ' + c.rating + ' · Bot level ' + c.botLevel + ' · ' + c.games.w + 'W ' + c.games.l + 'L ' + c.games.d + 'D</p><button class="btn sm ghost" id="onl">Update my online rating</button></div>' + App.playNowBtn('chess') +
+      v.innerHTML = '<div><h1>Rating ' + ee.elo + '</h1><p class="mute small">' + ratingLine() + ' · Puzzle rating ' + c.rating + ' · Bot level ' + c.botLevel + ' · ' + c.games.w + 'W ' + c.games.l + 'L ' + c.games.d + 'D</p><button class="btn sm ghost" id="onl">Update my online rating</button></div>' + App.playNowBtn('chess') +
         '<div class="coach ok"><div class="h"><span class="pill ok">Coach</span></div><p>' + rep.text + '</p><button class="btn sm" id="repgo">' + esc(rep.action) + ' ›</button></div>' +
         '<div class="btns"><button class="btn" id="pz">Puzzles</button><button class="btn" id="pl">Play bot</button><button class="btn" id="op">Openings</button><button class="btn" id="bv">Board vision</button><button class="btn" id="eg">Endgames</button><button class="btn" id="ob">Outside the box</button></div>' +
         '<h2>Curriculum</h2><div class="list" id="ls"></div>';

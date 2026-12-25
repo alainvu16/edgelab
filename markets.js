@@ -286,7 +286,7 @@ var MK = (function () {
           credit = credit ? 0 : 1; m3.flips = (m3.flips || 0) + 1; save(credit);
           $('#bk2', container).textContent = credit ? 'Counted as right. Next review: ' + whenText(res.next) + '.' : 'Counted as a miss. It comes back in a few questions, then again tomorrow.'; this.remove();
         };
-        $('#nq', container).onclick = function () { n++; tapped = true; if (!count && !rapid && n % 10 === 0) App.checkpoint(ask); else ask(); };
+        $('#nq', container).onclick = function () { n++; tapped = true; if (!count && !rapid && (n % 10 === 0 || App.planReady())) App.checkpoint(ask); else ask(); };
         $('#nq', container).scrollIntoView({ block: 'nearest' });
       }
       if (d.kind === 'pick') showChoices(); else typeBox();
@@ -408,7 +408,7 @@ var MK = (function () {
       var lvPct = Math.round(100 * (m.xp - xpFor(m.level - 1)) / (xpFor(m.level) - xpFor(m.level - 1)));
       var acc = m.answered ? Math.round(100 * m.correct / m.answered) : 0;
       var weakest = TOPICS.slice().sort(function (a, b) { return topicSkill(a) - topicSkill(b); });
-      v.innerHTML = '<div><span class="eyebrow">Markets · level ' + m.level + '</span><h1>' + titleOf(m.level) + '</h1><p class="mute small">' + m.xp + ' XP · ' + (xpFor(m.level) - m.xp) + ' to ' + titleOf(m.level + 1) + '</p></div>' +
+      v.innerHTML = '<div><span class="eyebrow">Level ' + m.level + '</span><h1>' + titleOf(m.level) + '</h1><p class="mute small">' + m.xp + ' XP · ' + (xpFor(m.level) - m.xp) + ' to ' + titleOf(m.level + 1) + '</p></div>' +
         '<div class="bar"><i style="width:' + Math.max(0, Math.min(100, lvPct)) + '%"></i></div>' + App.playNowBtn('mkt') + memoryCard() + // stays above the fold: "Pick it myself" hides everything after the coach
         '<div class="panel"><div class="row"><h3 class="grow">Today: ' + m.today + ' / ' + m.goal + ' questions</h3>' + (m.today >= m.goal ? '<span class="pill good">Goal hit</span>' : '') + '</div><div class="bar"><i style="width:' + Math.min(100, m.today / m.goal * 100) + '%;background:var(--good)"></i></div></div>' +
         (function () { var r = report()[0]; return '<div class="coach ok"><div class="h"><span class="pill ok">Coach</span></div><p>' + r.text + '</p><button class="btn sm" id="repgo">' + r.action + ' ›</button></div>'; })() +
@@ -444,6 +444,8 @@ var MK = (function () {
     });
   }
   // short break shown between games
+  // the name of the next new idea, remembered so the one Home promises is the one you get
+  function nextIdea() { var m = st(), id = ML.freshIdeas(m, ML.recentRate(m), true)[0]; m.nextId = id || null; return id ? ML.IDEAS[id].name : ''; }
   function breakQuiz(done) {
     var sheet = App.modal('<div class="grab"></div><span class="eyebrow">Market break · 3 questions</span><div id="bq" class="wrap" style="gap:12px"></div>', false);
     runQuiz(App.$('#bq', sheet), 3, function (right) {
@@ -556,5 +558,5 @@ var MK = (function () {
     });
   }
   App.reg('mkt', { home: home, breakQuiz: breakQuiz, place: place, baseline: baseline, report: report, quick: quick });
-  return { baseline: baseline, Q: Q, learn: function () { App.screen('Learning', function (vv) { runQuiz(vv, 0, function () {}); }); }, rapid: rapid, sim: simScreen, TOPICS: TOPICS, topicSkill: topicSkill };
+  return { baseline: baseline, nextIdea: nextIdea, Q: Q, learn: function () { App.screen('Learning', function (vv) { runQuiz(vv, 0, function () {}); }); }, rapid: rapid, sim: simScreen, TOPICS: TOPICS, topicSkill: topicSkill };
 })();

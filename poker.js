@@ -473,8 +473,7 @@ var PK = (function () {
 
   function stt() {
     var p = App.S.poker;
-    if (p.level == null) { p.level = 1; p.streak = 0; p.right = 0; p.total = 0; p.seen = {}; p.bot = 1; p.hands = 0; p.dec = { good: 0, all: 0 }; p.chips = 0; p.wrongRun = 0; }
-    return p;
+    return App.fill(p, { level: 1, streak: 0, right: 0, total: 0, seen: {}, bot: 1, hands: 0, dec: { good: 0, all: 0 }, chips: 0, wrongRun: 0 });
   }
 
   // ---------- UI pieces ----------

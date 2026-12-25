@@ -5,7 +5,7 @@
 //   3) SCHEDULE: brings each idea back after 1, 3, 7, 16, 35 real days; a miss comes back in the same session and again the next day.
 // markets.js draws the screens and calls this. Progress lives in App.S.mkt next to the old fields (old fields are kept, never removed).
 var ML = (function () {
-  var STEPS = [1, 3, 7, 16, 35], NEW_PER_DAY = 20, MEM_MAX = 600;
+  var STEPS = [1, 3, 7, 16, 35], NEW_PER_DAY = 20 /* only if pace.js is missing: it sets this from your speed */, MEM_MAX = 600;
   function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
   function r2(x) { return Math.round(x * 100) / 100; }
   function isObj(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
@@ -237,6 +237,12 @@ var ML = (function () {
     var sc = function (i) { var lv = typeof i === 'string' ? d.lv + 1 : Q[i][1]; return Math.abs(lv - m.aim) + (typeof i === 'number' && m.q[i] ? 1 : 0) + rnd() * .8; };
     return qs.map(function (i) { return [sc(i), i]; }).sort(function (a, b) { return a[0] - b[0]; })[0][1];
   }
+  // new ideas open to you now, best first: basics known, close to your level. fixed = no shuffle, for naming the next one on Home
+  function freshIdeas(m, rate, fixed) {
+    var skill = function (id) { return num(m.topic[IDEAS[id].topic], 1, 1, 5); }, known = function (id) { return IDEAS[id].needs.every(function (n) { return m.ideas[n]; }); };
+    var all = ORDER.filter(function (id) { return !m.ideas[id]; }), fresh = all.filter(function (id) { return known(id) && IDEAS[id].lv <= m.aim + .7; }); if (!fresh.length && rate >= .8) fresh = all.filter(known); // harder ideas open only while you're doing well
+    return fresh.map(function (id) { return [m.nextId === id ? -9 : IDEAS[id].lv + skill(id) * .5 + (fixed ? 0 : rnd() * 1.5), id]; }).sort(function (a, b) { return a[0] - b[0]; }).map(function (x) { return x[1]; });
+  }
   var lately = []; // ideas just asked: never back to back
   // What to ask next. Order: misses waiting for a second try, then due reviews (mixed with new ideas), then new ideas, then extra practice.
   function choose(m, Q, opt) {
@@ -251,10 +257,8 @@ var ML = (function () {
     var free = function (id) { return lately.indexOf(id) < 0; }, wait = {}; m.redo.forEach(function (r) { wait[r.id] = 1; });
     if (!out) {
       var due = ORDER.filter(function (id) { return m.ideas[id] && m.ideas[id].due <= today && !wait[id] && free(id); }).sort(function (a, b) { return m.ideas[a].s - m.ideas[b].s || m.ideas[a].due - m.ideas[b].due; });
-      var skill = function (id) { return num(m.topic[IDEAS[id].topic], 1, 1, 5); }, known = function (id) { return IDEAS[id].needs.every(function (n) { return m.ideas[n]; }); };
-      var all = ORDER.filter(function (id) { return !m.ideas[id]; }), fresh = all.filter(function (id) { return known(id) && IDEAS[id].lv <= m.aim + .7; }); if (!fresh.length && rate >= .8) fresh = all.filter(known); // harder ideas open only while you're doing well
-      fresh = fresh.map(function (id) { return [IDEAS[id].lv + skill(id) * .5 + rnd() * 1.5, id]; }).sort(function (a, b) { return a[0] - b[0]; }).map(function (x) { return x[1]; });
-      var canNew = fresh.length && m.newN < NEW_PER_DAY && rate >= .7; // struggling: no new ideas until it settles
+      var fresh = freshIdeas(m, rate);
+      var canNew = fresh.length && m.newN < (typeof PC !== 'undefined' ? PC.newPerDay() : NEW_PER_DAY) && rate >= .7; // struggling: no new ideas until it settles
       var every = rate >= .9 ? 2 : 4;
       var easy = rate < .7 && m.answered % 3 === 2 ? ORDER.filter(function (id) { return m.ideas[id] && m.ideas[id].s >= 1 && m.ideas[id].last !== today && !wait[id] && free(id); }).sort(function (a, b) { return IDEAS[a].lv - m.ideas[a].s - IDEAS[b].lv + m.ideas[b].s; }) : [];
       if (easy.length) out = go(easy[0], 'extra'); // struggling: every third question is one you're likely to get
@@ -270,7 +274,7 @@ var ML = (function () {
   }
   // Save the result of one answer. credit: 1 right, 0.5 right after seeing choices, 0 miss. sure: 'guess' | 'think' | 'sure' | null
   function grade(m, it, credit, sure) {
-    var today = dayNo(), r = m.ideas[it.id], isNew = !r;
+    var today = dayNo(), r = m.ideas[it.id], isNew = !r; if (m.nextId === it.id) delete m.nextId;
     if (it.timeout) return { next: null }; // ran out of time in a speed round: slow isn't the same as forgotten
     if (isNew) { r = m.ideas[it.id] = { s: 0, due: today, last: null, first: today, n: 0, bad: 0 }; m.newN++; }
     var gap = r.last == null ? 0 : today - r.last, due = r.due <= today; r.n++; r.lq = it.qi;
@@ -304,5 +308,5 @@ var ML = (function () {
     return { d7: b.d7, d30: b.d30, first7: first(6, 15), first30: first(28, 999), ladder: ladder, seen: ids.length, total: ORDER.length, due: ids.filter(function (id) { return m.ideas[id].due <= today; }).length, tomorrow: ids.filter(function (id) { return m.ideas[id].due === today + 1; }).length,
       sureWrong: ids.filter(function (id) { return m.ideas[id].sw; }), shaky: ids.filter(function (id) { return m.ideas[id].missed != null && m.ideas[id].s === 0; }), sure: m.sure };
   }
-  return { STEPS: STEPS, D: D, IDEAS: IDEAS, ORDER: ORDER, OF: OF, ASK: ASK, build: build, init: init, choose: choose, grade: grade, memory: memory, parseNum: parseNum, gradeNum: gradeNum, gradeText: gradeText, gradeCall: gradeCall, keyCheck: keyCheck, overlap: overlap, show: show, dayNo: dayNo, recentRate: recentRate, parts: parts };
+  return { STEPS: STEPS, D: D, IDEAS: IDEAS, ORDER: ORDER, OF: OF, ASK: ASK, build: build, init: init, choose: choose, freshIdeas: freshIdeas, grade: grade, memory: memory, parseNum: parseNum, gradeNum: gradeNum, gradeText: gradeText, gradeCall: gradeCall, keyCheck: keyCheck, overlap: overlap, show: show, dayNo: dayNo, recentRate: recentRate, parts: parts };
 })();
