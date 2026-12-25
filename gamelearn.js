@@ -18,6 +18,7 @@ var GP = (function () {
       var b = isObj(S[o.key]) ? S[o.key] : {}, sp = isObj(b.sp) ? b.sp : {}, ok = {};
       ORDER.forEach(function (k) { var r = sp[k]; if (isObj(r) && int(r.s, 0, 4) && int(r.due, 0, 1e6) && int(r.last, 0, 1e6)) ok[k] = { s: r.s, due: r.due, last: r.last, miss: int(r.miss, 0, 1e6) ? r.miss : 0 }; });
       b.sp = ok; b.win = nums(b.win, 0, 1, 50); if (o.fix) o.fix(b); // win: your last 50 choices
+      b.box = (Array.isArray(b.box) ? b.box : []).filter(function (x) { return isObj(x) && IDEAS[x.id] && int(x.s, 0, 4) && int(x.due, 0, 1e6) && int(x.day, 0, 1e6) && isObj(x.g) && o.sane && o.sane(x.g, x.id); }).slice(-8); // your own weak moves, waiting to be played again
       S[o.key] = checked = b; return b;
     }
     function rate(n) { var w = st().win.slice(-n); return w.length ? w.reduce(function (a, x) { return a + x; }, 0) / w.length : null; }
@@ -30,6 +31,25 @@ var GP = (function () {
       else if (r.miss !== t && (fresh || r.due <= t)) { if (!fresh && credit === 1) r.s = Math.min(4, r.s + 1); r.due = t + ML.STEPS[r.s]; }
       r.last = t;
     }
+    // ---- your own weak moves come back as positions to play: tomorrow, then after 3 and 7 days, then they're gone
+    function keep(id, g) { var t = ML.dayNo(), x = { id: id, s: 0, due: t + 1, day: t, g: g }, b = st(); b.box.push(x); if (b.box.length > 8) b.box.shift(); return x; }
+    function waiting() { var t = ML.dayNo(); return st().box.filter(function (x) { return x.due <= t; }); }
+    function met(x, credit) { var t = ML.dayNo(), b = st(), i = b.box.indexOf(x); if (i < 0) return; if (!credit) { x.s = 0; x.due = t + 1; } else if (x.due <= t) { if (credit === 1) x.s++; x.due = t + ML.STEPS[x.s]; if (x.s > 2) b.box.splice(i, 1); } }
+    function ago(x) { var d = ML.dayNo() - x.day; return d <= 0 ? 'From the game you just played' : d === 1 ? 'From yesterday' : 'From ' + d + ' days ago'; }
+    function replay(list, then, replace) { // same table, same position, your move
+      var n = 0, said = null, x = null, first = true; App.screen(o.name, function draw(v) {
+        x = x || o.again(JSON.parse(JSON.stringify(list[n].g)), list[n].id); var more = n < list.length - 1;
+        v.innerHTML = '<div class="hcap" style="padding:0"><span>' + ago(list[n]) + '. Play it again</span><span>' + (list.length > 1 ? (n + 1) + ' of ' + list.length : '') + '</span></div><div class="gpq' + (said ? ' done' : '') + '">' + x.show() + '</div>' + (said ? said.html + '<button class="btn primary big" id="gpnext">' + (more ? 'Next one' : 'Play on') + '</button>' + (said.c ? '' : '<button class="btn big" id="gpagain">Try it again</button>') : '<div class="gpq"></div>');
+        if (said) { $('#gpnext', v).onclick = function () { said = x = null; first = true; if (!more) return then(); n++; draw(v); $('#main').scrollTop = 0; }; if (!said.c) $('#gpagain', v).onclick = function () { said = x = null; first = false; draw(v); $('#main').scrollTop = 0; }; if (x.after) x.after(v); return; }
+        x.ask(v, function (credit, html) { if (first) { met(list[n], credit); grade(list[n].id, credit); App.save(); } said = { c: credit, html: html }; draw(v); });
+      }, { replace: replace, full: true, info: screen });
+    }
+    // opening a game puts you at the table. Only a weak move that is due comes first, and that is played too
+    function enter() {
+      var b = st(), d = waiting().slice(0, 3); if (!(o.open && o.open()) && d.length) return replay(d, function () { o.play(true); }); var fresh = !b.win.length && !b.met; b.met = 1; o.play();
+      if (fresh) { var m = App.modal('<div class="grab"></div><h2>' + o.name + '</h2><p>' + o.intro + '</p><details class="ctmore"><summary>How it’s played</summary>' + rulesHTML() + '</details><button class="btn primary big" id="gpok">Play</button>', true); $('#gpok', m).onclick = App.closeModal; }
+    }
+    function rulesHTML() { return '<ul class="steps">' + o.rules.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>'; }
     function due() { var t = ML.dayNo(), s = st().sp; return ORDER.filter(function (k) { return s[k] && s[k].due <= t; }); }
     function queue() { // due first, then new ideas (fewer when you're missing a lot), then your weakest
       var s = st().sp, r = rate(20), q = due(), news = ORDER.filter(function (k) { return !s[k]; }).slice(0, r === null ? 4 : r >= .75 ? 3 : 1), t = ML.dayNo();
@@ -61,19 +81,20 @@ var GP = (function () {
     function row(k, v) { return '<div class="cell"><span class="grow">' + k + '</span><span class="end">' + v + '</span></div>'; }
     function screen() { // the game's front page: one thing to do first, how you're doing, and what it teaches
       App.screen(o.name, function (v) {
-        var b = st(), r = rate(50), n = due().length, open = o.open && o.open(), first = !b.win.length && !open, prac = 'Practice' + (n ? ': ' + n + ' to review' : ' 10 spots'), lead = open || (!first && !n);
+        var b = st(), r = rate(50), n = due().length, open = o.open && o.open(), first = !b.win.length && !open, prac = 'Practice single moves' + (n ? ': ' + n + ' to review' : ''), lead = true;
         v.innerHTML = (first ? '<p class="mute">' + o.intro + '</p>' : '<div class="group">' + row('Right choices, last ' + b.win.length, r === null ? 'None yet' : pc(r)) + o.rows(b, row) + '</div>') +
           '<button class="btn primary big" id="' + (lead ? 'gpplay' : 'gpprac') + '">' + (open ? o.openText : lead ? o.playText : prac) + '</button><button class="btn big" id="' + (lead ? 'gpprac' : 'gpplay') + '">' + (lead ? prac : open ? o.openText : o.playText) + '</button>' +
           '<div><h3 class="gh">What it teaches</h3><div class="group">' + ORDER.map(function (k) { var x = b.sp[k]; return x ? '<button class="cell" data-idea="' + k + '"><span class="grow"><span class="t">' + IDEAS[k][0] + '</span></span><span class="end">' + when(x) + '</span></button>' : '<div class="cell"><span class="grow mute">' + IDEAS[k][0] + '</span><span class="end">New</span></div>'; }).join('') + '</div><p class="foot">Reviews come back after 1, 3, 7, 16 and 35 days. Tap one you’ve met for the rule.</p></div>' +
           (o.extra ? o.extra.html() : '') + '<div class="group"><button class="cell" id="gprules"><span class="grow">How it’s played</span></button></div>' + (o.foot ? '<p class="foot">' + o.foot + '</p>' : '');
         if (o.extra) o.extra.wire(v); $('#gpprac', v).onclick = function () { practice(); }; $('#gpplay', v).onclick = function () { o.play(); };
-        $('#gprules', v).onclick = function () { sheet('How it’s played', '<ul class="steps">' + o.rules.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>'); };
+        $('#gprules', v).onclick = function () { sheet('How it’s played', rulesHTML()); };
         $$('[data-idea]', v).forEach(function (e) { e.onclick = function () { var I = IDEAS[e.dataset.idea]; sheet(I[0], '<p>' + I[1] + '</p>' + life(e.dataset.idea)); }; });
       });
     }
-    function sub() { var n = due().length; return o.open && o.open() ? o.waiting : n ? n + (n === 1 ? ' idea' : ' ideas') + ' to review' : o.tag; }
-    App.game({ k: o.icon, group: o.group, name: o.name, text: sub, go: screen });
-    return { st: st, rate: rate, aim: aim, grade: grade, due: due, queue: queue, practice: practice, screen: screen, sub: sub, rule: rule, life: life, verdict: explain, ORDER: ORDER };
+    function sub() { var n = waiting().length; return o.open && o.open() ? o.waiting : n ? n + (n === 1 ? ' move' : ' moves') + ' to play again' : o.tag; }
+    function state() { return o.open && o.open() ? 'open' : waiting().length ? 'again' : ''; }
+    App.game({ k: o.icon, group: o.group, name: o.name, state: state, go: enter });
+    return { st: st, rate: rate, aim: aim, grade: grade, due: due, queue: queue, practice: practice, keep: keep, waiting: waiting, met: met, replay: replay, enter: enter, screen: screen, sub: sub, rule: rule, life: life, verdict: explain, ORDER: ORDER };
   }
   function sheet(title, html) { var s = App.modal('<div class="grab"></div><h2>' + title + '</h2>' + html + '<button class="btn primary big" id="gpok">Got it</button>', true); $('#gpok', s).onclick = App.closeModal; return s; }
   // four numbers that all look right: real slips first, then close ones, with the answer as often lowest or highest as in the middle

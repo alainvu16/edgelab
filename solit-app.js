@@ -1,0 +1,76 @@
+// ===================== SOLITAIRE ON THE SCREEN (v91) =====================
+// Rules and looking ahead are in solit.js, the deal around it is in gametable.js (a game with no bots). Progress: S.so
+var SG = (function () {
+  var $ = App.$, $$ = App.$$, int = GP.int, R = 'A 2 3 4 5 6 7 8 9 10 J Q K'.split(' '), SU4 = ['♠', '♥', '♦', '♣'];
+  function nm(c) { return CG.nm(c); }
+  function pc(x) { return Math.round(x * 100) + '%'; }
+  function card(G, a) { return a.f === 'w' ? G.W[G.W.length - 1] : G.T[a.f][a.i]; }
+  function tell(G, a) { if (a.d) return G.S.length ? 'draw from the stock' : 'turn the stock over'; var c = card(G, a), n = a.f === 'w' ? 1 : G.T[a.f].length - a.i, k = a.t !== 'F' && G.T[a.t]; return 'move ' + nm(c) + (n > 1 && a.t !== 'F' ? ' and the ' + (n > 2 ? n - 1 + ' cards' : 'card') + ' on it' : '') + ' ' + (a.t === 'F' ? 'up to the top' : k.length ? 'onto ' + nm(k[k.length - 1]) : 'to the empty column'); }
+  // ---------- the table ----------
+  var CW = 48, GAP = 4, H = 64;
+  function layout(G, room) { var most = 0; G.T.forEach(function (k, i) { most = Math.max(most, G.D[i] * 9 + Math.max(0, k.length - G.D[i] - 1) * 23); }); return Math.min(1, (room || 300) / Math.max(1, most)); }
+  function html(G, o) {
+    o = o || {}; var z = layout(G, o.room), tall = H, mk = o.mark || {}; function at(x, y, inner, attr, cls) { return '<div class="soc ' + (cls || '') + '" style="left:' + (x * 100 / 7).toFixed(2) + '%;top:' + Math.round(y) + 'px" ' + (attr || '') + '>' + inner + '</div>'; }
+    var g = '', w = G.W.slice(-Math.min(3, G.n === 3 ? 3 : 1)); G.F.forEach(function (n, s) { g += at(s, 0, n ? CG.face(n === 1 ? 48 + s : (n - 2) * 4 + s) : '<span class="pcard none"><span class="s">' + SU4[s] + '</span></span>', 'data-f="F' + s + '"', mk['F' + s]); });
+    w.forEach(function (c, i) { g += '<div class="soc ' + (i === w.length - 1 ? mk.w || '' : '') + '" style="left:calc(' + (5 * 100 / 7).toFixed(2) + '% - ' + (w.length - 1 - i) * 17 + 'px);top:0" ' + (i === w.length - 1 ? 'data-w="1"' : '') + '>' + CG.face(c) + '</div>'; });
+    g += at(6, 0, G.S.length ? '<span class="pcard sob"><b>' + G.S.length + '</b></span>' : '<span class="pcard none"><span class="s">' + (G.W.length ? '↻' : '') + '</span></span>', 'data-s="1" role="button" aria-label="Stock"', mk.s);
+    G.T.forEach(function (k, t) { var y = H + 14; if (!k.length) g += at(t, y, '<span class="pcard none"></span>', 'data-t="' + t + '"', mk['t' + t]); k.forEach(function (c, i) { var d = i < G.D[t]; g += at(t, y, d ? '<span class="pcard sob"></span>' : CG.face(c), 'data-t="' + t + '" data-i="' + i + '"', (mk[t + ',' + i] || '') + (i === k.length - 1 ? ' ' + (mk['t' + t] || '') : '')); y += (d ? 9 : 23) * z; }); tall = Math.max(tall, y + H - (k.length ? 23 * z : 0)); });
+    return '<div class="sot" style="height:' + Math.round(tall + 4) + 'px">' + g + '</div>';
+  }
+  function marks(G, a, cls) { var m = {}; if (!a) return m; if (a.d) m.s = cls; else { m[a.f === 'w' ? 'w' : a.f + ',' + a.i] = cls; m[a.t === 'F' ? 'F' + SO.su(card(G, a)) : 't' + a.t] = cls; } return m; }
+
+  var IDEAS = {
+    flip: ['Turn cards over first', 'Every face-down card is a problem you can’t see. Prefer the move that turns one over, from the tallest pile when you can choose.', 'Go for the moves that give you information. You plan better once you can see.'], build: ['Use the table before the stock', 'A card from the stock should do a job: make a place for a card you want to move, or go straight up. If it only sits there, leave it.', 'Don’t take on something new only because it fits.'],
+    king: ['An empty column needs a king', 'Only a king can fill a gap. Don’t clear a column before a king is ready, and pick the king whose color your other cards need.', 'Don’t give something up before you know what replaces it.'], up: ['Don’t send cards up too soon', 'Aces and twos go up at once. Keep a higher card down while a lower one of the other color may still need it.', 'Locking in a gain early can cost you the piece you needed next.'],
+    stock: ['Know when to draw', 'Before you draw, check the table twice. With three at a time, taking one card changes which ones you’ll see next time around.', 'Look at what you have before you go looking for more.'], odds: ['Count what’s hidden', 'You can see most of the deck. The cards you can’t see are the only ones that can turn up, so count how many would help.', 'Your odds are the good outcomes over all that’s still possible. Count both.']
+  };
+  function sort(G, a) { if (a.d) return 'stock'; if (a.t === 'F') return 'up'; if (SO.rk(card(G, a)) === 12 || (typeof a.f === 'number' && a.i === 0)) return 'king'; return SO.flips(G, a) ? 'flip' : 'build'; }
+  function because(G, a) {
+    if (a.d) return 'Nothing on the table turns a card over or makes room, so look for a new card.'; var c = card(G, a); if (a.t === 'F') return SO.safe(G, c) ? 'Nothing left on the table can need ' + nm(c) + ', so it’s safe at the top.' : SO.flips(G, a) ? 'It turns over a card, which is worth more than keeping ' + nm(c) + '.' : 'It frees the card under it.';
+    if (SO.flips(G, a)) return 'It turns over a card' + (G.D[a.f] > 2 ? ', and ' + G.D[a.f] + ' are hidden in that pile' : '') + '.'; if (SO.rk(c) === 12) return 'An empty column is only useful once a king is in it.'; if (a.i === 0) return 'It empties a column, and a king is ready to move in.'; return a.f === 'w' ? 'It makes a place for a ' + (SO.red(c) ? 'black ' : 'red ') + R[SO.rk(c) - 1] + '.' : 'It frees the card under it to go up.';
+  }
+  function coach(G, a, r) {
+    if (a.auto || a.undo || a.quit) return null; r = r || SO.think(G, 70, 260); if (!r.length) return null; var k = SO.key(a), me = r.filter(function (x) { return SO.key(x.a) === k; })[0], b = r[0].a; if (me === undefined) { var y = CS.price(SO.E, G, 0, [b, a], 60, 160); me = y.filter(function (x) { return SO.key(x.a) === k; })[0]; me.gap = Math.max(0, y[0].m - me.m); }
+    var j = GT.mark(r, me, .035), dull = me.a.d ? false : SO.value(G, a) < 1.5; if (dull && me !== r[0]) { j.ok = false; j.credit = .5; j.trivial = false; } j.id = sort(G, j.ok ? a : b); j.best = b; if (!j.ok && SO.key(b) === k) j.ok = true;
+    j.why = j.ok ? GP.cap(tell(G, a)) + '. ' + because(G, a) : 'Better: ' + tell(G, b) + '. ' + because(G, b) + (dull ? ' Yours moves cards around without gaining anything.' : ' Played out many ways, it finishes the deal more often than your move.'); j.good = 'Good move'; return j;
+  }
+  function options(G, src) { return SO.acts(G).filter(function (a) { return !a.d && (src === 'w' ? a.f === 'w' : a.f === src[0] && a.i === src[1]); }); }
+  function ready(G) { return !SO.down(G) && !G.S.length && G.W.length < 2 && !SO.won(G); } // nothing hidden and nothing left to choose
+  function sound(G) { if (!GP.isObj(G) || !Array.isArray(G.T) || G.T.length !== 7 || !Array.isArray(G.S) || !Array.isArray(G.W) || !Array.isArray(G.F) || G.F.length !== 4 || !G.F.every(function (x) { return int(x, 0, 13); }) || !Array.isArray(G.D) || G.D.length !== 7 || (G.n !== 1 && G.n !== 3) || !GP.isObj(G.know)) return false; var seen = {}, all = [].concat.apply([], G.T).concat(G.S, G.W); return all.length + SO.home(G) === 52 && all.every(function (c) { return int(c, 0, 51) && !seen[c] && (seen[c] = 1) && SO.rk(c) >= G.F[SO.su(c)]; }) && G.D.every(function (d, i) { return int(d, 0, Math.max(0, G.T[i].length - 1)); }); }
+  function slim(G) { return { T: GT.copy(G.T), D: G.D.slice(), S: G.S.slice(), W: G.W.slice(), F: G.F.slice(), idle: G.idle }; }
+
+  var T = GT.game({
+    key: 'so', name: 'Solitaire', icon: 'solit', group: 'More', tag: 'Every deal can be won', playText: 'Play solitaire', again: 'New deal', ideas: IDEAS, solo: true, lvText: 'Deals at level',
+    intro: 'Klondike, the one you know. Every deal here can be won, and the coach tells you when a move costs you chances and why.',
+    rules: ['Move all 52 cards to the four piles at the top, each suit from ace to king.', 'On the table, build down in alternating colors: a red 7 on a black 8.', 'You can move a whole run at once. Only a king can go to an empty column.', 'Tap a card to move it. If it has more than one place to go, tap the one you want.', 'Tap the stock for new cards: one at a time, then three at a time from level 5.'],
+    foot: 'The coach can’t see the hidden cards. It shuffles them many ways and plays each one out.',
+    create: function (lv, b) { var G = SO.make(Math.floor(b.lv)); G.lv = Math.floor(b.lv); G.hist = []; G.over = 0; return G; }, next: function () {},
+    ok: function (G) { return sound(G) && int(G.lv, 1, 8) && !G.over && !SO.won(G) && Array.isArray(G.hist) && G.hist.every(function (h) { return sound(Object.assign({ n: G.n, know: G.know }, h)); }); },
+    mine: function (G) { return !T.done(G); }, done: function (G) { return SO.won(G) || !!G.over; }, win: function (G) { return SO.won(G) ? 0 : 1; },
+    view: function (G, o) { var m = o.res ? Object.assign(marks(G, o.res.a, o.res.j.ok ? 'good' : 'mine'), marks(G, o.res.j.ok ? null : o.res.j.best, 'good')) : {}; return '<div id="sow">' + html(G, { mark: m, room: o.res ? 170 : 300 }) + '</div>'; },
+    choose: function (d, G, go, o) {
+      var sel = null, w = $('#sow', o.v), tip = null; (function draw() {
+        var opt = sel === null ? [] : options(G, sel), m = tip ? marks(G, tip, 'hint') : {}; if (sel !== null) { m[sel === 'w' ? 'w' : sel.join()] = 'pick'; opt.forEach(function (a) { m[a.t === 'F' ? 'F' + SO.su(card(G, a)) : 't' + a.t] = 'hint'; }); }
+        w.innerHTML = html(G, { mark: m }); d.innerHTML = o.quiz ? '<p class="mute ldn">Tap the card you’d move, or the stock.</p>' : (tip ? '<p class="mute ldn">' + GP.cap(tell(G, tip)) + '. ' + because(G, tip) + '</p>' : '') + (ready(G) ? '<button class="btn primary big" id="soa">Finish it</button>' : '<div class="sda" style="grid-template-columns:repeat(3,1fr)"><button class="btn" id="sou"' + (G.hist.length ? '' : ' disabled') + '>Undo</button><button class="btn" id="soh">Hint</button><button class="btn" id="soq">Give up</button></div>');
+        function tap(src) { tip = null; var hit = opt.filter(function (a) { return typeof src !== 'string' && a.t === src[0]; })[0]; if (hit) return go(hit); var n = options(G, src); if (n.length === 1) return go(n[0]); if (n.length) sel = sel !== null && String(sel) === String(src) ? null : src; else { sel = null; if (src !== 'w' && src[1] >= G.D[src[0]]) App.toast('That card has nowhere to go'); } draw(); }
+        $$('[data-t]', w).forEach(function (e) { e.onclick = function () { tap([+e.dataset.t, e.dataset.i === undefined ? 0 : +e.dataset.i]); }; }); $$('[data-w]', w).forEach(function (e) { e.onclick = function () { tap('w'); }; }); $$('[data-f]', w).forEach(function (e) { e.onclick = function () { var a = opt.filter(function (a) { return a.t === 'F'; })[0]; if (a) go(a); }; });
+        $('[data-s]', w).onclick = function () { if (SO.acts(G).some(function (a) { return a.d; })) go({ d: 1 }); }; if (o.quiz) return; if ($$('#soa', d).length) { $('#soa', d).onclick = function () { go({ auto: 1 }); }; return; }
+        $('#sou', d).onclick = function () { go({ undo: 1 }); }; $('#soh', d).onclick = function () { var r = SO.think(G, 90, 350); if (!r.length) return App.toast('No moves left. Undo, or give up'); tip = r[0].a; sel = null; T.L.grade(sort(G, tip), .5); draw(); }; $('#soq', d).onclick = function () { if (this.dataset.sure) return go({ quit: 1 }); this.dataset.sure = 1; this.textContent = 'Sure?'; };
+      })();
+    },
+    coach: coach, opts: function (G, x) { return CS.shuffle([x.r[0]].concat(CS.shuffle(x.r.slice(1)).slice(0, 2))).map(function (y) { return { a: y.a, t: GP.cap(tell(G, y.a)) }; }); },
+    apply: function (G, a) { if (a.quit) { G.over = 1; return ''; } if (a.undo) { var h = G.hist.pop(); if (h) Object.assign(G, h); return ' '; } if (a.auto) { while (!SO.won(G)) { var k = SO.acts(G).filter(function (x) { return x.t === 'F'; })[0] || { d: 1 }; SO.apply(G, k); } return ''; } G.hist.push(slim(G)); if (G.hist.length > 40) G.hist.shift(); SO.apply(G, a); return SO.won(G) ? '' : G.idle > SO.limit(G) ? 'You’ve been through the stock twice with nothing new. Undo, or try a hint' : ' '; },
+    bot: function () { return ''; }, line: function (G, said) { return said && said !== ' ' ? said : SO.home(G) + ' of 52 up, ' + SO.down(G) + ' still face down'; },
+    result: function (G) { var w = SO.won(G); return [w ? 'Solved' : 'Not this time', w ? 'All 52 cards in ' + G.moves + ' moves.' : 'This one could be won. ' + SO.home(G) + ' cards made it up.', []]; }, level: function (G) { return SO.won(G) ? .4 : -.3; }, spot: function (id, aim) { return ask(id, aim); }
+  });
+
+  function ask(id, aim) {
+    var G, r, n, t0 = Date.now(), back = null; if (id === 'odds') {
+      do { G = SO.deal(1); n = 10 + CS.rnd(45); while (n-- && !SO.won(G)) { var a = SO.natural(G, 3); if (!a) break; SO.apply(G, a); } r = SO.hidden(G); } while (r.length < 6 || !SO.down(G)); var c = r[CS.rnd(r.length)], v = SO.rk(c), rd = SO.red(c), two = r.filter(function (x) { return SO.rk(x) === v && SO.red(x) === rd; }).length, p = Math.round(two / r.length * 100), name = (rd ? 'red ' : 'black ') + ({ 0: 'ace', 10: 'jack', 11: 'queen', 12: 'king' }[v] || R[v]), dn = SO.down(G), st = r.length - dn;
+      return T.asks.num('odds', 'You need a ' + name + '. You turn over one face-down card. What’s the chance it’s one?', p, '%', 3, dn + ' cards are face down' + (st ? ' and ' + st + ' in the stock haven’t been seen' : '') + ', so ' + r.length + ' are hidden. ' + (two === 2 ? 'Both ' + name + 's are' : 'One ' + name + ' is') + ' among them: ' + two + ' ÷ ' + r.length + ' = ' + p + '%.', [[Math.round(two / 52 * 100), 'You used all 52. The ones you can see can’t turn up.'], [Math.round(two / dn * 100), 'You left out the unseen cards in the stock. It could be there instead.'], [Math.round((two === 2 ? 1 : 2) / r.length * 100), two === 2 ? 'Both of them are still hidden.' : 'One of the two is already in view.']].filter(function (w) { return Math.abs(w[0] - p) > 1; }), html(G, { room: 120 }) + (st ? '<p class="mute ldn">' + st + ' cards in the stock haven’t been seen yet.</p>' : '<p class="mute ldn">You’ve seen every card in the stock.</p>'));
+    }
+    while (Date.now() - t0 < 1700) { G = SO.deal(id === 'stock' && CS.rnd(2) ? 3 : 1); for (n = 0; n < 90 && !SO.won(G) && G.idle < 12; n++) { var A = SO.acts(G).filter(function (a) { return a.d || SO.value(G, a) > 1.5; }); if (A.length > 2 && A.some(function (a) { return sort(G, a) === id; }) && CS.rnd(2)) { r = CS.price(SO.E, G, 0, A, 14, 25); if (sort(G, r[0].a) === id && r[1].gap > (aim === 2 ? .015 : .03)) { r = CS.price(SO.E, G, 0, A, 70, 260); if (sort(G, r[0].a) === id && r.filter(function (x) { return x.gap > .035 && x.gap > 2 * x.se; }).length >= Math.min(2, r.length - 1)) { G.know = G.know || {}; return GT.spot(T, id, { G: G, r: r, q: 'What’s your move?' }); } back = back || { G: SO.copy(G), r: r, q: 'What’s your move?' }; } if (Date.now() - t0 > 1500 && back) return GT.spot(T, id, back); } var m = SO.natural(G, 4); if (!m) break; SO.apply(G, m); } }
+    if (!back) { G = SO.deal(1); back = { G: G, r: SO.think(G, 70, 260), q: 'What’s your move?' }; } return GT.spot(T, id, back);
+  }
+  return { T: T, coach: coach, html: html };
+})();

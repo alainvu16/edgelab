@@ -388,7 +388,7 @@ var App = (function () {
     opts = opts || {};
     if (opts.replace) stack.pop();
     var top = stack[stack.length - 1]; if (top) top.y = $('#main').scrollTop; if (stack.length === 1) rootY = top.y;
-    stack.push({ title: title, fn: fn, full: !!opts.full, under: !top ? (UNDER[curTab] ? gamesShot : null) : QP.today && stack.length === 1 && homeShot ? homeShot : ghost() });
+    stack.push({ title: title, fn: fn, full: !!opts.full, info: opts.info, under: !top ? (UNDER[curTab] ? gamesShot : null) : QP.today && stack.length === 1 && homeShot ? homeShot : ghost() });
     draw();
   }
   var backTap = false; // true only when the person taps the back arrow or swipes (activities also call back() when a round ends)
@@ -469,13 +469,13 @@ var App = (function () {
   function goBack() { if (stack.length === 1 && UNDER[curTab]) { if (QP.active) endRun(); return tab(UNDER[curTab]); } backTap = true; try { back(); } finally { backTap = false; } }
 
   function header(title, canBack) {
-    var h = $('#top'), up = !canBack && !!UNDER[curTab], run = QP.active && canBack, on = S.session && S.session.active;
+    var h = $('#top'), info = canBack && (stack[stack.length - 1] || {}).info, up = !canBack && !!UNDER[curTab], run = QP.active && canBack, on = S.session && S.session.active;
     h.innerHTML = '<div class="hl">' + (canBack || up ? '<button class="back" aria-label="Back" id="bk"><svg viewBox="0 0 12 21" width="12" height="21" aria-hidden="true"><path d="M10.5 1.5 1.5 10.5l9 9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '') + '</div>' +
-      '<div class="crumb">' + esc(title === 'Home' ? 'Today' : title) + '</div><div class="hr">' +
+      '<div class="crumb">' + esc(title === 'Home' ? 'Today' : title) + '</div><div class="hr">' + (info ? '<button class="hbtn" id="ginfo" aria-label="Progress and rules"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5.4M12 7.4v.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>' : '') +
       (run ? '<button class="hbtn" id="qpn">Switch</button>' : on ? '<button class="timer" id="tm" aria-label="Session timer"></button>' : canBack && typeof PC !== 'undefined' && PC.over() ? '<button class="timer low" id="lim" aria-label="Past your daily limit">' + Math.floor(PC.used()) + ' min</button>' : !canBack && !up ? '<button class="hbtn" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#i-gear"/></svg></button>' : '') + '</div>' +
       (run && QP.today ? '<div class="planbar" role="img" aria-label="Today’s plan">' + PC.items().map(function (i) { var d = PC.isDone(i); return '<i><b style="width:' + (d ? 100 : Math.round(PC.part(i) * 100)) + '%"></b></i>'; }).join('') + '</div>' + HS.barHTML(PC.cur()) : '');
     if (run) $('#qpn').onclick = switchSheet;
-    if (canBack || up) $('#bk').onclick = goBack;
+    if (canBack || up) $('#bk').onclick = goBack; if (info) $('#ginfo').onclick = function () { info(); };
     if ($('#gear').id) $('#gear').onclick = settingsScreen;
     if ($('#tm').id) $('#tm').onclick = sessionSheet;
     if ($('#lim').id) $('#lim').onclick = function () { limitSheet(); };
@@ -1083,7 +1083,7 @@ var App = (function () {
       };
     });
   }
-  var TILE = { mkt: 'mkt', chess: 'chess', poker: 'poker', xq: 'xq', words: 'words', spell: 'spell', math: 'math', quotes: 'quote', street: 'street', think: 'think', books: 'books', pace: 'pace', house: 'house', cards: 'cards', catan: 'catan', cloud: 'cloud', path: 'path', edge: 'edge' };
+  var TILE = { mkt: 'mkt', chess: 'chess', poker: 'poker', xq: 'xq', words: 'words', spell: 'spell', math: 'math', quotes: 'quote', street: 'street', think: 'think', books: 'books', pace: 'pace', house: 'house', cards: 'cards', catan: 'catan', spade: 'spade', heart: 'heart', crown: 'crown', dice: 'dice', bgam: 'bgam', gin: 'gin', bridge: 'bridge', stones: 'stones', bomb: 'bomb', sudoku: 'sudoku', solit: 'solit', cloud: 'cloud', path: 'path', edge: 'edge' };
   function tile(k) { return '<span class="tile t-' + k + '" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19"><use href="#i-' + (TILE[k] || 'mkt') + '"/></svg></span>'; }
   function cell(id, k, t, s, end) { return '<button class="cell" ' + id + '>' + tile(k) + '<span class="grow"><span class="t">' + t + '</span>' + (s ? '<span class="s">' + s + '</span>' : '') + '</span>' + (end ? '<span class="end">' + end + '</span>' : '') + CHEV + '</button>'; }
   var CHEV = '<svg class="chev" viewBox="0 0 8 13" width="8" height="13" aria-hidden="true"><path d="M1.5 1.5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -1168,26 +1168,24 @@ var App = (function () {
       '<div class="group">' + sparkPath() + '</div>';
   }
   function wireStats(v) { $('#spx', v).onclick = spxSheet; $$('[data-wk]', v).forEach(function (b) { b.onclick = function () { focusCache[+b.dataset.wk].r.go(); }; }); }
-  // every game in one place. A game file adds itself with App.game({ k: icon, group, name, text(), go }), so a new one needs no change here
+  // every game in one place. A game file adds itself with App.game({ k: icon, group, name, go, state() }), so a new one needs no change here
   var GAMES = []; function game(g) { GAMES.push(g); }
   function gamesScreen() {
     screen('Games', function (v) {
-      var list = [{ k: 'xq', group: 'Board', name: 'Xiangqi', text: function () { return 'Chinese chess, from the basics up'; }, go: function () { tab('xq'); } }, { k: 'poker', group: 'Cards', name: 'Poker', text: function () { return 'Drills, course and a table of bots'; }, go: function () { tab('poker'); } }].concat(GAMES);
-      v.innerHTML = '<h1>Games</h1><section class="hero"><div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:14px">' + tile('chess') + '<div class="grow"><h2>Chess</h2><p class="mute">Lessons, puzzles, openings and bots, at your level.</p></div></div><button class="btn primary big" id="gchess">Open chess</button></section>' + list.map(function (g) { return g.group; }).filter(function (g, i, a) { return a.indexOf(g) === i; }).map(function (gr) { return '<div><h3 class="gh">' + gr + '</h3><div class="group">' + list.map(function (g, i) { return g.group === gr ? cell('data-g="' + i + '"', g.k, g.name, g.text()) : ''; }).join('') + '</div></div>'; }).join('') + '<div class="group">' + cell('id="ghouse"', 'house', 'The House', 'Your play-money bankroll', HS.on() ? HS.bank() : 'Off') + '</div>' + gamesHTML() +
-        '<p class="foot">Each game sets its own level from how you play. All of it works offline, and none of it counts against today’s plan.</p>';
-      $('#gchess', v).onclick = function () { tab('chess'); }; $('#ghouse', v).onclick = HS.screen;
+      var list = [{ k: 'xq', group: 'Board', name: 'Xiangqi', go: function () { tab('xq'); } }, { k: 'poker', group: 'Cards', name: 'Poker', go: function () { tab('poker'); } }, { k: 'house', group: 'More', name: 'The House', go: HS.screen }].concat(GAMES, [['math', 'Quick Math', 'math'], ['street', 'Street Smarts', 'street'], ['think', 'Outside the Box', 'think'], ['edge', 'Endless mix', 'mix']].map(function (q) { return { k: q[0], group: 'Quick', name: q[1], go: LAUNCH[q[2]], state: q[2] === 'street' && due(ST.due) ? function () { return 'again'; } : null }; })), used = {};
+      function icon(g) { var i = list.indexOf(g), m = g.state ? g.state() : ''; used[m] = 1; return '<button class="gicon" data-g="' + i + '">' + tile(g.k) + '<span class="gn">' + g.name + '</span>' + (m ? '<span class="gm">' + (m === 'open' ? 'open' : 'replay') + '</span>' : '') + '</button>'; }
+      var body = [['Board', 'Board games'], ['Cards', 'Card games'], ['More', 'Dice and puzzles'], ['Quick', 'Two minutes']].map(function (gr) { return '<div><h3 class="gh">' + gr[1] + '</h3><div class="gicons">' + list.filter(function (g) { return g.group === gr[0]; }).sort(function (a, b) { return place(a) - place(b); }).map(icon).join('') + '</div></div>'; }).join('');
+      v.innerHTML = '<h1>Games</h1><section class="hero"><div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:14px">' + tile('chess') + '<div class="grow"><h2>Chess</h2><p class="mute">Lessons, puzzles, openings and bots, at your level.</p></div></div><button class="btn primary big" id="gchess">Open chess</button></section>' + body +
+        '<p class="foot">' + (used.open ? '“Open” is a game you haven’t finished. ' : '') + (used.again ? '“Replay” has moves waiting that you got wrong before. ' : '') + 'Every game works offline and sets its own level.</p>';
+      $('#gchess', v).onclick = function () { tab('chess'); };
       $$('[data-g]', v).forEach(function (b) { b.onclick = list[+b.dataset.g].go; });
-      wireGames(v);
     });
   }
+  var ORDER = ['Catan', 'Go', 'Backgammon', 'Xiangqi', 'Blackjack', 'Poker', 'Spades', 'Hearts', 'Bridge', 'Gin rummy', 'Daihinmin', 'Tien Len', 'Liar’s dice', 'Sudoku', 'Solitaire', 'The House']; // a game that isn't in here goes last in its group
+  function place(g) { var i = ORDER.indexOf(g.name); return i < 0 ? 99 : i; }
   function due(f) { try { return f() || 0; } catch (e) { return 0; } } // how many are waiting for review, or 0 if that part has nothing yet
   var LAUNCH = { vocab: function () { WZ.vocab(); }, words: function () { GL.drill(); }, wisdom: function () { WZ.wisdomScreen(); }, ask: function () { WZ.sageQuiz(); }, library: function () { WZ.quoteLibrary(); }, books: function () { WZ.library(); }, think: function () { TH.quiz(); }, math: function () { MM.drill(); }, street: function () { ST.home(); }, mix: function () { quickPlay(); }, spell: function () { SP.screen(); } };
   function wireGames(v) { $$('[data-game]', v).forEach(function (b) { b.onclick = LAUNCH[b.dataset.game]; }); }
-  function gamesHTML() {
-    var st0 = due(ST.due);
-    function g(key, k, name, n) { return '<button class="game" data-game="' + key + '">' + tile(k) + '<span class="gn">' + name + '</span><span class="gs">' + (n || '') + '</span></button>'; }
-    return '<div><h3 class="gh">Quick games</h3><div class="games">' + g('math', 'math', 'Quick Math') + g('street', 'street', 'Street Smarts', st0 ? st0 + ' to review' : '') + g('think', 'think', 'Outside the Box') + g('mix', 'edge', 'Endless mix') + '</div></div>';
-  }
   // the Words tab: vocabulary and quotes. The big button is whatever has the most waiting for review
   function wordsScreen() {
     screen('Words', function (v) {

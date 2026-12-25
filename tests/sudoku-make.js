@@ -1,0 +1,5 @@
+// Makes sudokubank.js: puzzles sorted by the hardest technique they need. node tests/sudoku-make.js 60 (seconds)
+var SU = require('../sudoku.js'), fs = require('fs'), path = require('path'), want = { one: 0, only: 24, line: 16, pair: 16, hid: 14, trip: 14, xw: 14, yw: 14 }, got = {}, end = Date.now() + 1000 * (+process.argv[2] || 60), n = 0; Object.keys(want).forEach(function (k) { got[k] = []; });
+while (Date.now() < end && Object.keys(want).some(function (k) { return got[k].length < want[k]; })) { var g = SU.dig(24 + n % 8), r = SU.rate(g); n++; if (r && got[r.hard].length < want[r.hard]) got[r.hard].push(g.join('')); }
+console.log(n, 'tried', Object.keys(got).map(function (k) { return k + ' ' + got[k].length; }).join(', '));
+fs.writeFileSync(path.join(__dirname, '..', 'sudokubank.js'), '// Made by tests/sudoku-make.js: grids by the hardest technique they need. SU.dress gives each a new look every time\nvar SUB = ' + JSON.stringify(got).replace(/\],"/g, '],\n"') + ';\nif (typeof module !== \'undefined\') module.exports = SUB;\n');
