@@ -40,7 +40,7 @@ var LG = (function () {
       })();
     },
     opts: function (G, x) { return CS.shuffle([x.r[0]].concat(CS.shuffle(x.r.slice(1)).slice(0, 2))).map(function (y) { return { a: y.a, t: y.a.call ? 'Call it' : GP.cap(say(y.a.b)) }; }); },
-    coach: coach, apply: function (G, a) { return did(G, function () { LD.apply(G, a); return a; }); }, bot: function (G) { return did(G, function () { return LD.step(G, 200); }); },
+    coach: coach, tell: function (G, a) { return a.call ? 'Call it' : 'Bid ' + say(a.b); }, apply: function (G, a) { return did(G, function () { LD.apply(G, a); return a; }); }, bot: function (G) { return did(G, function () { return LD.step(G, 200); }); },
     line: function (G, said) { return G.bid ? WHO[G.bid[2]] + ' bid ' + say(G.bid) + '. Raise or call?' : 'You start. What do you bid?'; },
     result: function (G) {
       var e = G.end, b = G.bid, me = e.loser === ME, out = !G.d[ME].length, place = 4 - G.out.indexOf(ME);

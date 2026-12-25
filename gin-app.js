@@ -44,7 +44,7 @@ var GN = (function () {
       })();
     },
     opts: function (G, x) { return CS.shuffle([x.r[0]].concat(CS.shuffle(x.r.slice(1)).slice(0, 2))).map(function (y) { return { a: y.a, t: GP.cap(label(G, y.a)) }; }); },
-    coach: coach, apply: function (G, a) { GR.apply(G, a); return a.stock ? 'You drew ' + nm(G.h[0][G.h[0].length - 1]) : a.take ? 'You took ' + nm(G.took) : a.pass ? 'You passed' : a.drop !== undefined ? 'You threw ' + nm(a.drop) : ''; },
+    coach: coach, tell: function (G, a) { return a.pass ? 'Pass' : a.take ? 'Take ' + nm(top(G)) : a.stock ? 'Draw from the deck' : a.knock !== undefined ? 'Throw ' + nm(a.knock) + ' and ' + (a.k ? 'knock' : 'go gin') : 'Throw ' + nm(a.drop); }, apply: function (G, a) { GR.apply(G, a); return a.stock ? 'You drew ' + nm(G.h[0][G.h[0].length - 1]) : a.take ? 'You took ' + nm(G.took) : a.pass ? 'You passed' : a.drop !== undefined ? 'You threw ' + nm(a.drop) : ''; },
     bot: function (G) { var u = top(G), a = GR.step(G, 250); return a.pass ? 'The bot passed' : a.take ? 'The bot took ' + nm(u) : a.stock ? 'The bot drew a card' : a.drop !== undefined ? 'The bot threw ' + nm(a.drop) : ''; },
     line: function (G, said) { return G.ph === 'first' ? 'Do you want the first open card?' : G.ph === 'draw' ? (said ? said + '. ' : '') + (G.must ? 'Draw a card' : 'Pile or deck?') : (said ? said + '. ' : '') + 'Now throw one'; },
     result: function (G) {
