@@ -6,7 +6,10 @@ index.html     page, look (all shared styles), icons, start-up
 core.js        saves, backups, navigation, the bottom bar and slide/swipe, sheets, Home (Today), running the plan and quick play, settings
 pace.js        your speed and accuracy, today's plan, how many new ideas a day, the Progress screen
 house.js       The House: play-money bets against your own average, last call
+gamelearn.js   Shared by the games: practice rounds, spaced reviews, the front page of each game
 blackjack.js   Games page: blackjack against a dealer, with a coach that prices each mistake. Off the daily plan
+catan.js       Catan: rules, board, bots and what a position is worth (K holds the bots' settings; tests/catan-lab.js measures a change)
+catan-app.js   Catan on the screen: the game, the coach, 10 practice ideas. Off the daily plan
 markets.js     question bank, question screen, memory screen
 mktideas.js    ideas, the basics they need, wording, answer key, quote matches
 mktlearn.js    number drills, situations, offline grader, review schedule (1, 3, 7, 16, 35 days)
@@ -23,5 +26,5 @@ sw.js          the offline copy
 RULES FOR CHANGES
 - Never reorder or delete bank questions: saved progress uses their positions. Add new ones at the end.
 - When an app file changes, raise ?v= in index.html and V in sw.js to the same number.
-- Run the checks first: node tests/run.js (needs Node and Playwright; add app or games for one half). They use made-up saves in tests/saves.js.
+- Run the checks first: node tests/run.js (needs Node and Playwright; add app, games or catan for one part). They use made-up saves in tests/saves.js.
 - This repo is public: no tokens, no real progress.
