@@ -383,8 +383,8 @@ var CZ = (function () {
       var nextL = null; for (var i = 0; i < LESSONS.length; i++) if (!lessonDone(LESSONS[i])) { nextL = i; break; }
       var rep = report()[0];
       var ee = estElo();
-      v.innerHTML = '<div><h1>Rating ' + ee.elo + '</h1><p class="mute small">' + ratingLine() + ' · Puzzle rating ' + c.rating + ' · Bot level ' + c.botLevel + ' · ' + c.games.w + 'W ' + c.games.l + 'L ' + c.games.d + 'D</p><button class="btn sm ghost" id="onl">Update my online rating</button></div>' + App.playNowBtn('chess') +
-        '<div class="coach ok"><div class="h"><span class="pill ok">Coach</span></div><p>' + rep.text + '</p><button class="btn sm" id="repgo">' + esc(rep.action) + ' ›</button></div>' +
+      v.innerHTML = App.sectionTop('chess', { sub: 'Rating ' + ee.elo + (ee.prov ? ', still settling' : ''), rep: rep }) +
+        '<p class="mute small">' + ratingLine() + ' · Puzzle rating ' + c.rating + ' · Bot level ' + c.botLevel + ' · ' + c.games.w + 'W ' + c.games.l + 'L ' + c.games.d + 'D</p><button class="btn sm ghost" id="onl">Update my online rating</button>' +
         '<div class="btns"><button class="btn" id="pz">Puzzles</button><button class="btn" id="pl">Play bot</button><button class="btn" id="op">Openings</button><button class="btn" id="bv">Board vision</button><button class="btn" id="eg">Endgames</button><button class="btn" id="ob">Outside the box</button></div>' +
         '<h2>Curriculum</h2><div class="list" id="ls"></div>';
       var html = '', lastUnit = '';
@@ -1067,7 +1067,7 @@ var CZ = (function () {
     return out.sort(function (a, b) { return b.sev - a.sev; });
   }
   function quick() {
-    var c = st(), out = [], rep = report()[0];
+    var c = st(), out = LN.quick('chess'), rep = report()[0];
     if (rep.sev > 0.15) out.push({ label: 'Chess: ' + rep.action.replace(/^Lesson: /, 'lesson: '), why: rep.text, go: rep.go, quota: 3, w: 2 });
     var nl = -1; for (var i = 0; i < LESSONS.length; i++) if (lessonOpen(i) && !lessonDone(LESSONS[i])) { nl = i; break; }
     if (nl >= 0) out.push({ label: 'Chess lesson: ' + LESSONS[nl].t, why: 'Next step in your curriculum.', go: function () { lesson(nl); }, quota: 3, w: 1.3 });

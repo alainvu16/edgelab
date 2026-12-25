@@ -18,9 +18,19 @@
   function state(p) { return { b: p.b.slice(), turn: p.turn, hist: [], ply: 0 }; }
   function after(s, m) { var t = E.clone(s); E.make(t, m); return t; }
   function same(a, b) { return a.f === b.f && a.t === b.t; }
+  // why it's mate: what stops the general on each point it could step to
+  function mateWhy(t) {
+    var them = t.turn, us = E.opp(them), k = E.kingSq(t.b, them), cover = {}, own = [], out = [];
+    if (!E.inCheck(t, them)) return 'They aren’t in check, but they have no legal move, and in xiangqi that loses.';
+    [-1, 1, -9, 9].forEach(function (d) {
+      var i = k + d, r = (i / 9) | 0, c = i % 9; if (c < 3 || c > 5 || (them === 'b' ? r < 0 || r > 2 : r < 7 || r > 9)) return; if (t.b[i] && t.b[i][0] === them) { own.push(XQ.sqName(i)); return; }
+      var u = E.clone(t); u.b[k] = null; u.b[i] = them + 'K'; var m = E.pseudo(u, us).filter(function (x) { return x.t === i; })[0], by = m ? m.f : E.kingSq(t.b, us); (cover[by] = cover[by] || []).push(XQ.sqName(i));
+    });
+    var cv = Object.keys(cover).map(function (f) { return 'your ' + NM[t.b[f][1]] + ' covers ' + cover[f].join(', '); }); if (cv.length) out.push(up(cv.join('; ')) + '.'); if (own.length) out.push('Its own pieces block ' + own.join(', ') + '.'); out.push('Nothing can take the piece giving check or get in the way.'); return out.join(' ');
+  }
   function kindOf(p) {
     var s = state(p), m = p.sol[0], pc = s.b[m.f][1];
-    if (p.kind === 'mate') return 'mate' + pc;
+    if (p.kind === 'mate') { var z = after(s, m); return E.inCheck(z, z.turn) ? 'mate' + pc : 'none'; } // out of moves without a check: a fine win, but it teaches another idea
     if (p.kind === 'mate2') return p.end ? 'end' : 'two';
     if (!s.b[m.t]) return 'fork';
     return E.legal(after(s, Object.assign({}, m, { cap: s.b[m.t] }))).some(function (x) { return x.t === m.t; }) ? 'up' : 'free';
@@ -61,7 +71,7 @@
     if (theirs) out.push('It lets them checkmate you with <b>' + said(t, theirs) + '</b>.');
     else if (mate && chk && reps.length) { var take = reps.filter(function (r) { return r.t === m.t; })[0], run = reps.filter(function (r) { return t.b[r.f][1] === 'K'; })[0], r = take || run || reps[0]; out.push('It’s check, but ' + (take ? 'their ' + NM[t.b[r.f][1]] + ' takes the piece that gives it' : run ? 'the general steps to ' + XQ.sqName(r.t) : 'they answer <b>' + said(t, r) + '</b>') + (p.kind === 'mate2' && !stage ? ', and then you have no checkmate' : '') + '.'); }
     else if (mate) out.push('It isn’t check, and they have time to answer: <b>' + said(t, h ? h.m : reps[0]) + '</b>.');
-    else if (h && h.gain >= 100) out.push('They take your ' + NM[h.t] + ' with <b>' + h.txt + '</b>' + (h.m.t === m.t ? ': the point you moved to isn’t safe' : '') + '.');
+    else if (h && h.gain >= 100) out.push('They take your ' + NM[h.t] + ' with <b>' + said(t, h.m) + '</b>' + (h.m.t === m.t ? ': the point you moved to isn’t safe' : '') + '.');
     else {
       out.push('It doesn’t win anything they can’t answer.'); var a = rs.filter(function (r) { return same(r.move, m); })[0], d = a ? rs[0].score - a.score : 0;
       if (rs[0].score < MATE && d >= 100) out.push('The best move wins about a ' + (d < 300 ? 'soldier or two' : d < 650 ? 'horse or cannon' : 'chariot') + ' more.');
@@ -72,8 +82,9 @@
   function puzzle(id, qi, aim) {
     var p = view(qi), s = state(p), two = p.kind === 'mate2', stage = 0, B, busy = false, locked = false, miss = null, first = p.sol[0], pos0 = E.clone(s);
     var d = { kind: 'board', puzzle: p, verb: 'You played', full: said(s, first), stepsTitle: 'How it works' };
-    d.steps = ['<b>' + said(s, first) + '</b>: ' + XQ.xIdea(s, first) + '.'];
-    if (two) { var t1 = after(pos0, first), r1 = E.legal(t1)[0]; if (r1) { var t2 = after(t1, r1), m2 = XQ.mateIn1(t2)[0]; if (m2) d.steps.push('If they answer ' + said(t1, r1) + ', <b>' + said(t2, m2) + '</b>.', 'Every other answer loses too: there’s a checkmate after each one.'); } }
+    var t0 = after(s, first), hit = p.kind === 'win' && !s.b[first.t] ? E.pseudo(Object.assign(E.clone(t0), { turn: p.turn }), p.turn).filter(function (x) { return x.f === first.t && x.cap && x.cap[1] !== 'K'; }).sort(function (a, b) { return VAL[b.cap[1]] - VAL[a.cap[1]]; })[0] : null;
+    d.steps = ['<b>' + said(s, first) + '</b>. ' + (p.kind === 'mate' ? mateWhy(t0) : two ? 'They have ' + E.legal(t0).length + ' legal answer' + (E.legal(t0).length === 1 ? '' : 's') + ', and you have a checkmate after every one.' : up(XQ.xIdea(s, first)) + '.' + (hit ? ' It also hits the ' + NM[hit.cap[1]] + ' on ' + XQ.sqName(hit.t) + ', and they can’t save everything.' : ''))];
+    if (two) { var t1 = after(pos0, first), r1 = E.legal(t1)[0]; if (r1) { var t2 = after(t1, r1), m2 = XQ.mateIn1(t2)[0]; if (m2) d.steps.push('If they answer ' + said(t1, r1) + ', <b>' + said(t2, m2) + '</b>. ' + mateWhy(after(t2, m2))); } }
     d.q = (p.turn === 'r' ? 'Red' : 'Black') + ' to move. ' + (aim >= 3 ? 'Find the best move.' : p.kind === 'win' ? 'Win material.' : 'Find checkmate' + (two ? ' in two moves' : ' in one move') + '.');
     d.mount = function (el, answer) {
       B = XQ.mount(el, s, { flip: p.turn === 'b', canMove: function () { return !busy && !locked; }, onMove: function (m) {

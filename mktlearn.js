@@ -113,9 +113,10 @@ var ML = (function () {
   function near(x, y, tol) { return Math.abs(x - y) <= Math.max(tol || 0, Math.abs(y) * .006, .0051); }
   function gradeNum(d, text) {
     var v = parseNum(text); if (v == null) return { bad: true };
-    if (near(v, d.a, d.tol)) return { ok: true };
+    var hit = function (x) { return d.exact ? Math.abs(x - d.a) <= .0051 : near(x, d.a, d.tol); }; // exact: plain arithmetic, where 3,010 isn't 3,000
+    if (hit(v)) return { ok: true };
     if (d.u === '%' && /\//.test(text) && near(v * 100, d.a, d.tol)) return { ok: true };
-    for (var i = 0; i < d.bad.length; i++) if (isFinite(d.bad[i][0]) && !near(d.bad[i][0], d.a, d.tol) && near(v, d.bad[i][0], 0)) return { ok: false, why: d.bad[i][1] };
+    for (var i = 0; i < d.bad.length; i++) if (isFinite(d.bad[i][0]) && !hit(d.bad[i][0]) && (d.exact ? Math.abs(v - d.bad[i][0]) <= .0051 : near(v, d.bad[i][0], 0))) return { ok: false, why: d.bad[i][1] };
     var why;
     if (d.a && near(v, -d.a, d.tol)) why = 'Right size, wrong sign: check which way it moves.';
     else if (d.a && [10, 100, 1000].some(function (k) { return near(v, d.a * k) || near(v, d.a / k); })) why = 'The digits are right but the decimal point slipped: you’re ' + show(Math.max(Math.abs(v / d.a), Math.abs(d.a / v))) + ' times too ' + (Math.abs(v) > Math.abs(d.a) ? 'big' : 'small') + '.';

@@ -6,7 +6,7 @@
 //
 // set = { title, ideas: [{ id, name, lv, needs, teach }], aim(): your level now, 1 to 5,
 //         make(id, qi, aim, m): the question, pick(id, m, same): which version to ask (left out when every question is generated),
-//         record(d, credit), old(): [{ id, s, due, last }] from progress made before this existed, test: the baseline, seldomTeach: 1 = no card before a new idea }
+//         record(d, credit), old(): [{ id, s, due, last }] from progress made before this existed, test: the baseline, seldomTeach(id, m): true = you probably know this one, so ask first, open(): false = keep it out of the daily plan for now }
 // question d = { q, kind, full: the answer in words, steps, show: html above it } plus one of
 //   kind 'num'   a, u, tol, bad (graded by ML.gradeNum)
 //   kind 'word'  check(text) -> { ok, why, note } or { hint } to let you try again;  opts: [[choice, ok, why]]
@@ -32,18 +32,22 @@ var LN = (function () {
   function st(k) {
     var S = App.S, s = SETS[k]; if (!isObj(S.learn)) S.learn = {}; var m = S.learn[k]; if (!isObj(m)) m = S.learn[k] = {};
     if (!isObj(m.topic)) m.topic = {}; m.answered = num(m.answered, 0); m.correct = num(m.correct, 0);
-    var b = App.baselines(k).length; if (num(m.aim, null) === null || m.bl !== b) m.aim = s.aim(); m.bl = b; // a new baseline test sets the level again
+    var b = App.baselines(k).length; if (num(m.aim, null) === null || m.bl !== b) { var z = App.baselines(k)[b - 1]; m.aim = z && num(z.aim, null) !== null ? z.aim : s.aim(); } m.bl = b; // a new baseline test sets the level again
     s.deck.init(m); return m;
   }
   function memory(k) { return SETS[k].deck.memory(st(k)); }
   function due(k) { return memory(k).due; }
   function fresh(k) { var s = SETS[k], m = st(k), f = s.deck.freshIdeas(m, ML.recentRate(m), true)[0]; return f && m.newN < perDay(k) ? s.IDEAS[f] : null; } // the next new idea, or null when today has had enough
 
+  function open(k) { var s = SETS[k]; return !!s && (!s.open || s.open()); }
+  // the entry for "Play now" in a game's own section
+  function quick(k) { if (!open(k)) return []; var n = due(k), f = n ? null : fresh(k); return [{ label: SETS[k].title, why: n ? n + ' to review before they fade.' : f ? 'New: ' + f.name + '.' : 'Find it yourself, then see exactly why.', go: function () { learn(k); }, quota: 6, w: n ? 4 : 3 }]; }
+
   // ---------- asking ----------
   function learn(k) { App.screen(SETS[k].title, function (v) { App.setSubj(k); run(v, k); }); }
   function run(v, k) {
     var s = SETS[k], n = 0, combo = 0, tapped = false;
-    function ask() { var it = s.deck.choose(st(k), null); $('#main').scrollTop = 0; if (it.teach || (it.why === 'new' && !s.seldomTeach)) card(it); else show(it); }
+    function ask() { var it = s.deck.choose(st(k), null); $('#main').scrollTop = 0; if (it.teach || (it.why === 'new' && !(s.seldomTeach && s.seldomTeach(it.id, st(k))))) card(it); else show(it); }
     // a new idea, or one you missed twice: the rule and a worked example, then your turn
     function card(it) {
       var i = s.IDEAS[it.id], miss = it.teach, ex = s.example ? s.example(i, it) : '';
@@ -71,7 +75,7 @@ var LN = (function () {
   // One question from start to finish. saved(credit) stores it and says what happens next; next() moves on. opt.test: a baseline question, no choices
   function question(v, k, d, opt, saved, next) {
     var over = false, hinted = false, t = null;
-    v.innerHTML = '<div class="flow" style="display:grid;gap:14px"><div class="row"><span class="eyebrow grow">' + opt.eyebrow + '</span><span class="small mute mono">' + opt.end + '</span></div>' + (d.show || '') + '<h2 class="noterm" style="line-height:1.35">' + d.q + '</h2><div id="bd"></div><div id="aw" style="display:grid;gap:10px"></div></div><div id="fb" style="display:grid;gap:12px"></div>';
+    v.innerHTML = '<div class="flow" style="display:grid;gap:14px"><div class="row"><span class="eyebrow grow">' + opt.eyebrow + '</span><span class="small mute mono">' + opt.end + '</span></div>' + (d.show || '') + '<h2 class="noterm" style="line-height:1.35">' + d.q + '</h2>' + (d.hintHTML || '') + '<div id="bd"></div><div id="aw" style="display:grid;gap:10px"></div></div><div id="fb" style="display:grid;gap:12px"></div>';
     var aw = $('#aw', v), stuck = opt.test ? 'I don’t know' : 'I’m stuck: show choices (half credit)';
     function giveUp() { if (over) return; if (opt.test) return finish(0, { text: 'Not knowing is fine: that’s what this test is for.' }); choices(); }
     if (d.kind === 'board') {
@@ -138,7 +142,7 @@ var LN = (function () {
         question(v, k, x.d, { eyebrow: NAME[k] + ' baseline', end: (n + 1) + '/' + T.n, focus: true, test: true }, function (credit) { n++; right += credit; rows.push({ id: x.id, lv: lv, ok: credit }); stair.answer(credit); }, ask);
       }
       function done() {
-        var lv = Math.round(stair.result() / 10) / 10, m = st(k), today = ML.dayNo(), rec = T.done(lv, right, rows);
+        var lv = Math.round(stair.result() / 10) / 10, m = st(k), today = ML.dayNo(), rec = T.done(lv, right, rows); rec.aim = lv;
         rows.forEach(function (r) { if (r.ok && !m.ideas[r.id]) m.ideas[r.id] = { s: 1, due: today + ML.STEPS[1], last: today, first: today, n: 1, bad: 0, old: 1 }; }); // known already: starts further along
         App.baselineSave(k, rec); st(k); App.save(); App.back(); App.baselineReport(k);
       }
@@ -146,20 +150,21 @@ var LN = (function () {
   }
 
   // ---------- what you remember, and where you started ----------
-  function blHTML(k) {
+  function began(k) {
     var h = App.baselines(k), a = h[0], z = h[h.length - 1], row = function (t, x) { return '<div class="row" style="align-items:baseline"><span class="small mute" style="width:92px">' + t + '</span><span class="small grow">' + esc(x.headline || '') + '<br><span class="mute">' + esc(x.d || '') + '</span></span></div>'; };
-    return '<div class="panel" style="gap:8px"><h3>Where you started</h3>' + (a ? row(h.length > 1 ? 'First test' : 'Your test', a) + (h.length > 1 ? row('Latest test', z) : '<p class="small mute">Take it again in a month or so and both results show here.</p>') : '<p class="small mute">A short test finds your level now, so later you can see how far you’ve come.</p>') + '<button class="btn" id="lnbl">' + (a ? 'Take the test again' : 'Take the baseline test') + '</button></div>';
+    return '<div class="panel" style="gap:8px"><h3>Then and now</h3>' + (a ? row(h.length > 1 ? 'First test' : 'Your test', a) + (h.length > 1 ? row('Latest test', z) : '<p class="small mute">Take it again in a month or so and both results show here.</p>') : '<p class="small mute">A short test finds your level now, so later you can see how far you’ve come.</p>') + '<button class="btn" id="lnbl">' + (a ? 'Take the test again' : 'Take the baseline test') + '</button></div>';
   }
+  function wireBegan(k) { return function (v) { $('#lnbl', v).onclick = function () { App.baseline(k); }; }; }
   function screen(k) {
     var s = SETS[k];
-    MK.memScreen({ title: NAME[k], memory: function () { return memory(k); }, ideas: s.IDEAS, go: function () { learn(k); }, extra: function () { return blHTML(k); }, wire: function (v) { $('#lnbl', v).onclick = function () { App.baseline(k); }; } });
+    MK.memScreen({ title: NAME[k], memory: function () { return memory(k); }, ideas: s.IDEAS, go: function () { learn(k); }, extra: function () { return began(k); }, wire: wireBegan(k) });
   }
   function line(k) { var r = memory(k); return (r.seen ? r.seen + ' of ' + r.total + ' ' + (k === 'words' ? 'words' : 'ideas') + ' started' : 'Not started yet') + (r.due ? ' · ' + r.due + ' to review' : ''); }
-  // the row inside "Pick it myself" on a subject's first page
+  // the row inside "Everything in ..." on a subject's first page
   function link(k) { return SETS[k] ? '<button class="item" id="lnmem"><span class="grow"><span class="t">What you remember</span><br><span class="s">' + line(k) + '</span></span><span class="end">›</span></button>' : ''; }
   function wireLink(v, k) { var b = v.querySelector('#lnmem'); if (b) b.onclick = function () { screen(k); }; }
-  // the group on the Progress screen
+  // the group on the Speed and hours screen, behind Progress
   function startsHTML() { return '<div><h3 class="gh">What you remember</h3><div class="group">' + Object.keys(SETS).map(function (k) { return '<button class="cell" data-ln="' + k + '">' + App.tile(k) + '<span class="grow"><span class="t">' + NAME[k] + '</span><span class="s">' + line(k) + '</span></span><span class="end">›</span></button>'; }).join('') + '</div></div>'; }
   function wireStarts(v) { $$('[data-ln]', v).forEach(function (b) { b.onclick = function () { screen(b.dataset.ln); }; }); }
-  return { add: add, SETS: SETS, st: st, due: due, fresh: fresh, memory: memory, learn: learn, baseline: baseline, question: question, screen: screen, link: link, wireLink: wireLink, startsHTML: startsHTML, wireStarts: wireStarts, has: function (k) { return !!SETS[k]; } };
+  return { add: add, SETS: SETS, st: st, due: due, fresh: fresh, memory: memory, learn: learn, baseline: baseline, question: question, screen: screen, began: began, wireBegan: wireBegan, open: open, quick: quick, link: link, wireLink: wireLink, startsHTML: startsHTML, wireStarts: wireStarts, has: function (k) { return !!SETS[k]; } };
 })();

@@ -70,11 +70,24 @@
   // ---------- words for moves ----------
   function said(m) { // a chess move in words: "Knight takes f7, check (Nxf7+)"
     if (/^O-O/.test(m.san)) return 'Castle (' + m.san + ')';
-    return up(N[m.piece]) + (m.captured ? ' takes ' : ' to ') + m.to + (/#/.test(m.san) ? ', checkmate' : /\+/.test(m.san) ? ', check' : '') + ' (' + m.san + ')';
+    return up(N[m.piece]) + (m.captured ? ' takes ' : ' to ') + m.to + (m.promotion ? ', becomes a ' + N[m.promotion] : '') + (/#/.test(m.san) ? ', checkmate' : /\+/.test(m.san) ? ', check' : '') + ' (' + m.san + ')';
+  }
+  // why it's mate: who protects the piece giving check, and what stops the king on each square around it
+  function mateWhy(fen) {
+    var g = new Chess(fen), them = g.turn(), us = them === 'w' ? 'b' : 'w', ks, F = 'abcdefgh'; g.board().forEach(function (r, i) { r.forEach(function (x, j) { if (x && x.type === 'k' && x.color === them) ks = F[j] + (8 - i); }); });
+    function hits(sq) { var t = new Chess(fen); t.remove(ks); t.remove(sq); t.put({ type: 'n', color: them }, sq); var u = new Chess(); if (!u.load(CZ.flipTurn(t.fen(), us))) return []; return u.moves({ verbose: true }).filter(function (m) { return m.to === sq; }).map(function (m) { return m.from; }); }
+    var chk = hits(ks), cover = {}, own = [], out = [], i, j;
+    for (i = -1; i <= 1; i++) for (j = -1; j <= 1; j++) {
+      var f = F[F.indexOf(ks[0]) + i], r = +ks[1] + j, sq = f + r; if (!f || r < 1 || r > 8 || sq === ks) continue; var x = g.get(sq); if (x && x.color === them) { own.push(sq); continue; }
+      var by = hits(sq)[0]; if (by) (cover[by] = cover[by] || []).push(sq);
+    }
+    var near = chk.filter(function (s) { return Math.abs(F.indexOf(s[0]) - F.indexOf(ks[0])) <= 1 && Math.abs(s[1] - ks[1]) <= 1; })[0], guard = near && hits(near)[0]; if (guard) { out.push('The king can’t take your ' + N[g.get(near).type] + ': your ' + N[g.get(guard).type] + ' on ' + guard + ' protects it.'); Object.keys(cover).forEach(function (k) { cover[k] = cover[k].filter(function (s) { return s !== near; }); }); }
+    var cv = Object.keys(cover).filter(function (k) { return cover[k].length; }).map(function (k) { return 'your ' + N[g.get(k).type] + ' covers ' + cover[k].join(', '); }); if (cv.length) out.push(up(cv.join('; ')) + '.');
+    if (own.length) out.push('Its own pieces block ' + own.join(', ') + '.'); return out.join(' ');
   }
   function line(p) { // the whole solution, a step for each of your moves
     var g = new Chess(p.fen), out = [];
-    p.sol.forEach(function (s, i) { if (i % 2) { g.move(s); return; } var why = CZ.idea(g.fen(), s); g.move(s); out.push('<b>' + esc(s) + '</b>: ' + why + '.' + (p.sol[i + 1] ? ' They play ' + esc(p.sol[i + 1]) + '.' : '')); });
+    p.sol.forEach(function (s, i) { if (i % 2) { g.move(s); return; } var why = CZ.idea(g.fen(), s); g.move(s); out.push('<b>' + esc(s) + '</b>: ' + (g.in_checkmate() ? 'checkmate. ' + mateWhy(g.fen()) : why + '.') + (p.sol[i + 1] ? ' They play ' + esc(p.sol[i + 1]) + '.' : '')); });
     return out;
   }
   function escapes(g) { // after your check: how they get out of it
@@ -133,7 +146,7 @@
     };
     d.opts = function () { // stuck: the right move and up to three that look tempting but lose out
       var fen = g.fen(), rs = ENG.rootScoresTimed(new Chess(fen), 2, 500), ms = g.moves({ verbose: true }), sol = ms.filter(function (m) { return m.san === p.sol[step]; })[0], sc = {}; rs.forEach(function (r) { sc[r.move.san] = r.score; }); d.full = p.sol[step];
-      var bad = ms.filter(function (m) { return m.san !== sol.san && !/#/.test(m.san) && (mate || sc[sol.san] - sc[m.san] >= 150); }).map(function (m) { return [(m.captured ? 2 : 0) + (/\+/.test(m.san) ? 2 : 0) + (m.from === sol.from ? 1 : 0) + Math.random(), m]; }).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 3);
+      var bad = ms.filter(function (m) { return m.san !== sol.san && !/#/.test(m.san) && (!m.promotion || m.promotion === 'q') && (mate || sc[sol.san] - sc[m.san] >= 150); }).map(function (m) { return [(m.captured ? 2 : 0) + (/\+/.test(m.san) ? 2 : 0) + (m.from === sol.from ? 1 : 0) + Math.random(), m]; }).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 3);
       return [[said(sol), true]].concat(bad.map(function (x) { return [said(x[1]), false, function () { return whyWrong(p, step, fen, x[1], rs); }]; }));
     };
     return d;

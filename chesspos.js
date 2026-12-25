@@ -1,0 +1,1 @@
+var CHESS_POS = [];
