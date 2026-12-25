@@ -192,6 +192,12 @@ var MK = (function () {
     return '<blockquote class="mq small">“' + esc(r[0]) + '”<cite class="mute">' + esc(r[1]) + ' · ' + esc(r[3]) + '</cite></blockquote>';
   }
   function whenText(n) { return n <= 0 ? 'later today' : n === 1 ? 'tomorrow' : 'in ' + n + ' days'; }
+  function typeHTML(d, minus, stuck) { // the answer box, the Check button and the way out; learn.js uses the same one
+    return '<div class="row" style="gap:8px">' + (minus ? '<button class="btn" id="pm" aria-label="Switch between plus and minus" style="flex:none;min-width:48px">+/−</button>' : '') +
+          '<input id="ans" class="grow" type="text" ' + (d.kind === 'num' ? 'inputmode="decimal" ' : '') + 'autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Your answer" placeholder="' + (d.ph || (d.kind === 'num' ? 'Your number' : d.kind === 'call' ? 'Make your call' : 'Your answer, in a few words')) + '" style="min-width:0;width:100%;box-sizing:border-box;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:17px;font-family:inherit"></div>' +
+          '<p class="small" id="hint" hidden></p><button class="btn primary" id="chk" style="width:100%">Check</button>' +
+          '<button class="btn ghost" id="stuck">' + stuck + '</button>';
+  }
   function runQuiz(container, count, onDone, opts) {
     opts = opts || {};
     var n = 0, combo = 0, right = 0, rapid = !!opts.rapid, timer = null, tapped = false;
@@ -224,10 +230,7 @@ var MK = (function () {
 
       function typeBox() {
         var minus = d.kind === 'num' && /minus/i.test(d.q);
-        aw.innerHTML = '<div class="row" style="gap:8px">' + (minus ? '<button class="btn" id="pm" aria-label="Switch between plus and minus" style="flex:none;min-width:48px">+/−</button>' : '') +
-          '<input id="ans" class="grow" type="text" ' + (d.kind === 'num' ? 'inputmode="decimal" ' : '') + 'autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Your answer" placeholder="' + (d.kind === 'num' ? 'Your number' : d.kind === 'call' ? 'Make your call' : 'Your answer, in a few words') + '" style="min-width:0;width:100%;box-sizing:border-box;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:17px;font-family:inherit"></div>' +
-          '<p class="small" id="hint" hidden></p><button class="btn primary" id="chk" style="width:100%">Check</button>' +
-          (rapid ? '<button class="btn ghost" id="stuck">Skip</button>' : '<button class="btn ghost" id="stuck">I’m stuck: show choices (half credit)</button>');
+        aw.innerHTML = typeHTML(d, minus, rapid ? 'Skip' : 'I’m stuck: show choices (half credit)');
         var inp = $('#ans', aw);
         if (minus) $('#pm', aw).onclick = function () { var x = inp.value.trim(); inp.value = /^[-−]/.test(x) ? x.slice(1) : '-' + x; inp.focus(); };
         inp.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); check(); } };
@@ -308,18 +311,20 @@ var MK = (function () {
     return '<button class="item" id="mem" style="flex-direction:column;align-items:stretch;gap:8px"><div class="row"><span class="t grow">What you remember</span><span class="end">›</span></div><div class="row" style="gap:12px;align-items:flex-start">' +
       [['After 7 days', r.d7, r.first7], ['After 30 days', r.d30, r.first30]].map(function (x) { return '<span class="grow" style="flex:1"><span class="s">' + x[0] + '</span><br><span class="mono" style="font-size:22px;color:var(--fg)">' + pct(x[1]) + '</span><br><span class="s">' + memNote(x[1], x[2]) + '</span></span>'; }).join('') + '</div><span class="s">' + (r.due ? r.due + ' idea' + (r.due === 1 ? '' : 's') + ' to review today' : r.seen ? 'Nothing due right now' : 'No ideas learned yet') + (r.sureWrong.length ? ' · ' + r.sureWrong.length + ' sure but wrong' : '') + '</span></button>';
   }
-  function memoryScreen() {
+  function memoryScreen() { memScreen({ title: 'Markets', memory: function () { return ML.memory(st()); }, ideas: ML.IDEAS, sure: true, go: function () { App.screen('Learning', function (vv) { runQuiz(vv, 0, function () {}); }); } }); }
+  // o: { title, memory(), ideas, sure: show the “how sure were you” part, extra(): more to show at the end, wire(v), go }
+  function memScreen(o) {
     App.screen('What you remember', function (v) {
-      var r = ML.memory(st()), most = Math.max(1, Math.max.apply(null, r.ladder)), name = function (id) { return esc(ML.IDEAS[id].name); };
+      var r = o.memory(), most = Math.max(1, Math.max.apply(null, r.ladder)), name = function (id) { return esc(o.ideas[id].name); };
       function box(t, x, first) { return '<div class="stat"><span class="v">' + pct(x) + '</span><span class="k">' + t + '</span><span class="small mute">' + memNote(x, first) + '</span></div>'; }
       function sureRow(k, t) { var x = r.sure[k]; return '<div class="row"><span class="small grow">' + t + '</span><span class="mono small">' + (x[0] ? pct(x) + ' right · ' + x[0] + ' answer' + (x[0] === 1 ? '' : 's') : 'no answers yet') + '</span></div>'; }
-      v.innerHTML = '<div><span class="eyebrow">Markets</span><h1>What you remember</h1><p class="mute small">When an idea comes back after days away, that answer is the real test. Half credit counts half.</p></div>' +
+      v.innerHTML = '<div><span class="eyebrow">' + o.title + '</span><h1>What you remember</h1><p class="mute small">When an idea comes back after days away, that answer is the real test. Half credit counts half.</p></div>' +
         '<div class="stats" style="grid-template-columns:1fr 1fr">' + box('Right after about 7 days (6 to 15)', r.d7, r.first7) + box('Right after 30 days (28 or more)', r.d30, r.first30) + '</div>' +
         '<div class="panel" style="gap:8px"><h3>Where your ideas are</h3><p class="small mute">' + r.seen + ' of ' + r.total + ' ideas started. Each right review moves an idea down one line. A miss sends it back to the top.</p>' + r.ladder.map(function (c, i) { return '<div class="row"><span class="small" style="width:92px">Every ' + (ML.STEPS[i] === 1 ? 'day' : ML.STEPS[i] + ' days') + '</span><div class="bar grow"><i style="width:' + c / most * 100 + '%"></i></div><span class="mono small mute" style="width:32px;text-align:right">' + c + '</span></div>'; }).join('') + '<p class="small">Due today: <b>' + r.due + '</b> · tomorrow: <b>' + r.tomorrow + '</b></p></div>' +
-        '<div class="panel" style="gap:8px"><h3>Sure but wrong</h3>' + (r.sureWrong.length ? '<p class="small mute">You said “Certain” and missed these. Each one clears when you get it right on a later day.</p><ul class="small">' + r.sureWrong.map(function (id) { return '<li>' + name(id) + '</li>'; }).join('') + '</ul>' : '<p class="small mute">None right now. About one question in three asks how sure you are.</p>') + sureRow('sure', 'When you say “Certain”') + sureRow('think', 'When you say “Fairly sure”') + sureRow('guess', 'When you say “Guessing”') + '</div>' +
+        (!o.sure ? '' : '<div class="panel" style="gap:8px"><h3>Sure but wrong</h3>' + (r.sureWrong.length ? '<p class="small mute">You said “Certain” and missed these. Each one clears when you get it right on a later day.</p><ul class="small">' + r.sureWrong.map(function (id) { return '<li>' + name(id) + '</li>'; }).join('') + '</ul>' : '<p class="small mute">None right now. About one question in three asks how sure you are.</p>') + sureRow('sure', 'When you say “Certain”') + sureRow('think', 'When you say “Fairly sure”') + sureRow('guess', 'When you say “Guessing”') + '</div>') +
         (r.shaky.length ? '<div class="panel" style="gap:8px"><h3>Shaky right now</h3><p class="small mute">Missed at the last test. They come back first.</p><ul class="small">' + r.shaky.slice(0, 12).map(function (id) { return '<li>' + name(id) + '</li>'; }).join('') + '</ul></div>' : '') +
-        '<button class="btn primary" id="mgo" style="width:100%">' + (r.due ? 'Review what’s due' : 'Keep learning') + '</button>';
-      $('#mgo', v).onclick = function () { App.screen('Learning', function (vv) { runQuiz(vv, 0, function () {}); }); };
+        (o.extra ? o.extra() : '') + '<button class="btn primary" id="mgo" style="width:100%">' + (r.due ? 'Review what’s due' : 'Keep learning') + '</button>';
+      $('#mgo', v).onclick = o.go; if (o.wire) o.wire(v);
     });
   }
 
@@ -558,5 +563,5 @@ var MK = (function () {
     });
   }
   App.reg('mkt', { home: home, breakQuiz: breakQuiz, place: place, baseline: baseline, report: report, quick: quick });
-  return { baseline: baseline, nextIdea: nextIdea, Q: Q, one: function (title, done) { App.screen(title, function (vv) { runQuiz(vv, 1, done); }); }, learn: function () { App.screen('Learning', function (vv) { runQuiz(vv, 0, function () {}); }); }, rapid: rapid, sim: simScreen, TOPICS: TOPICS, topicSkill: topicSkill };
+  return { choicesFor: choicesFor, stepsHTML: stepsHTML, typeHTML: typeHTML, whenText: whenText, memScreen: memScreen, baseline: baseline, nextIdea: nextIdea, Q: Q, one: function (title, done) { App.screen(title, function (vv) { runQuiz(vv, 1, done); }); }, learn: function () { App.screen('Learning', function (vv) { runQuiz(vv, 0, function () {}); }); }, rapid: rapid, sim: simScreen, TOPICS: TOPICS, topicSkill: topicSkill };
 })();

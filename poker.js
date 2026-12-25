@@ -476,6 +476,9 @@ var PK = (function () {
     return App.fill(p, { level: 1, streak: 0, right: 0, total: 0, seen: {}, bot: 1, hands: 0, dec: { good: 0, all: 0 }, chips: 0, wrongRun: 0 });
   }
 
+  // your record on one kind of question (credit 1, 0.5 or 0); learn-poker.js uses it too
+  function tally(kind, credit) { var p = stt(); p.total++; if (credit === 1) p.right++; p.kinds = p.kinds || {}; var k = p.kinds[kind] || { ok: 0, n: 0 }; k.n++; k.ok += credit; p.kinds[kind] = k; }
+
   // ---------- UI pieces ----------
   function cardHTML(c, opts) {
     opts = opts || {};
@@ -558,8 +561,7 @@ var PK = (function () {
       function answer(o, btn) {
         if (answered) return; answered = true; clearInterval(tmr);
         var ok = o === q.ans;
-        p.total++; if (ok) { p.right++; p.streak++; p.wrongRun = 0; } else { p.streak = 0; p.wrongRun++; }
-        p.kinds = p.kinds || {}; var kk = p.kinds[q.kind] || { ok: 0, n: 0 }; kk.n++; if (ok) kk.ok++; p.kinds[q.kind] = kk;
+        tally(q.kind, ok ? 1 : 0); if (ok) { p.streak++; p.wrongRun = 0; } else { p.streak = 0; p.wrongRun++; }
         var up = false;
         if (p.streak >= 5) { p.level++; p.streak = 0; up = true; App.celebrate('level'); }
         App.save();
@@ -638,7 +640,7 @@ var PK = (function () {
           b.onclick = function () {
             if (done) return; done = true;
             var ok = q.opts[+b.dataset.i] === q.ans, p = stt(); if (ok) right++;
-            p.kinds = p.kinds || {}; var kk = p.kinds[q.kind] || { ok: 0, n: 0 }; kk.n++; if (ok) kk.ok++; p.kinds[q.kind] = kk; p.total++; if (ok) p.right++; App.save();
+            tally(q.kind, ok ? 1 : 0); App.save();
             $$('[data-i]', v).forEach(function (x) { if (q.opts[+x.dataset.i] === q.ans) x.classList.add('right'); else if (x === b) x.classList.add('wrong'); });
             $('#fb', v).innerHTML = App.coachHTML(ok ? 'right' : 'wrong', q.why) + '<button class="btn primary" id="nx" style="width:100%">' + (n + 1 >= N ? 'See result' : 'Next') + '</button>';
             $('#nx', v).onclick = function () { n++; ask(); };
@@ -1264,6 +1266,6 @@ var PK = (function () {
   }
   if (typeof App !== 'undefined') App.reg('poker', { home: home, place: place, baseline: baseline, report: report, quick: quick });
   if (typeof applyDistract === 'function') { applyDistract(EXTRA_CONCEPTS, 1, 2); applyDistract(READS, 0, 1); }
-  return { baseline: baseline, tableMenu: tableMenu, playMulti: playMulti, cardsHTML: cardsHTML, evalHand: evalHand, cat: cat, chen: chen, equity: equity, outsInfo: outsInfo, GEN: GEN, CAT: CAT, course: course, lessonPK: lessonPK, COURSE: COURSE, drills: drills, botMenu: botMenu, play: play, BOTS: BOTS, courseOpen: courseOpen };
+  return { stt: stt, tally: tally, qTable: qTable, deal: deal, deck: deck, rk: rk, su: su, rname: rname, CATD: CATD, OPEN_CHEN: OPEN_CHEN, handLabel: handLabel, bestFiveNote: bestFiveNote, nutsInfo: nutsInfo, beatInfo: beatInfo, boardFeatures: boardFeatures, checklist: checklist, drawInfo: drawInfo, outsText: outsText, texture: texture, baseline: baseline, tableMenu: tableMenu, playMulti: playMulti, cardsHTML: cardsHTML, evalHand: evalHand, cat: cat, chen: chen, equity: equity, outsInfo: outsInfo, GEN: GEN, CAT: CAT, course: course, lessonPK: lessonPK, COURSE: COURSE, drills: drills, botMenu: botMenu, play: play, BOTS: BOTS, courseOpen: courseOpen };
 })();
 if (typeof module !== 'undefined') module.exports = PK;

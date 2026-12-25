@@ -352,6 +352,7 @@ var XQ = (function () {
   // mate-in-2 helpers (Oct 18): accept any first move that forces mate, then any mating move
   function mateIn1(s0) { return E.legal(s0).filter(function (m) { var t = E.clone(s0); E.make(t, m); return !E.legal(t).length; }); }
   function forcesMate2(s0, m) { var t = E.clone(s0); E.make(t, m); var rep = E.legal(t); if (!rep.length) return true; return rep.every(function (r) { var u = E.clone(t); E.make(u, r); return mateIn1(u).length > 0; }); }
+  function ratePuzzle(p, score) { var x = st(); x.prating = App.elo(x.prating || 800, p.rating, score, 36); App.rate('xq', p.rating, score, { weight: 0.2, oppRD: 150, seed: seedR, why: 'puzzle' }); } // also used by learn-xq.js
   function puzzles(opt) {
     opt = opt || {};
     var x = st(); x.prating = x.prating || 800; x.psolved = x.psolved || {};
@@ -367,7 +368,7 @@ var XQ = (function () {
       var co = $('#co', v), start = { b: p.b, turn: p.turn, hist: [], ply: 0 };
       function solved(m, pos) {
         if (opt.onResult) { var clean = first; done = true; if (first) { x.prating = App.elo(x.prating, p.rating, 1, 36); } x.psolved[pick.i] = 1; App.save(); co.innerHTML = App.coachMove('right', (two ? 'Checkmate. ' : '') + '<b>' + mvText(pos, m) + '</b>: ' + xIdea(pos, m) + '.'); return finishBL(clean); }
-        done = true; if (first) { x.prating = App.elo(x.prating, p.rating, 1, 36); App.rate('xq', p.rating, 1, { weight: 0.2, oppRD: 150, seed: seedR, why: 'puzzle' }); } x.psolved[pick.i] = 1; App.save();
+        done = true; if (first) ratePuzzle(p, 1); x.psolved[pick.i] = 1; App.save();
         co.innerHTML = App.coachMove('right', (two ? 'Checkmate. ' : '') + '<b>' + mvText(pos, m) + '</b>: ' + xIdea(pos, m) + '.', '<span class="mono small">→ ' + x.prating + '</span>');
         nextBtn();
       }
@@ -386,7 +387,7 @@ var XQ = (function () {
           E.make(s, m); B.ui.last = m; B.ui.hint = null; B.render();
           if (two && stage === 0 && E.legal(s).length) { co.innerHTML = '<div class="thinking">They look for a defense</div>'; reply(); return; }
           solved(m, pos);
-        } else { if (opt.onResult) { if (first) x.prating = App.elo(x.prating, p.rating, 0, 36); first = false; B.render(); co.innerHTML = App.coachMove('wrong', '<b>' + mvText(s, m) + '</b> doesn’t do it.'); return finishBL(false); } if (first) { x.prating = App.elo(x.prating, p.rating, 0, 36); App.rate('xq', p.rating, 0, { weight: 0.2, oppRD: 150, seed: seedR, why: 'puzzle' }); App.save(); } first = false; B.render(); co.innerHTML = App.coachMove('wrong', '<b>' + mvText(s, m) + '</b> doesn’t do it. ' + (p.kind === 'win' ? 'Look for a capture or fork that wins material by force.' : two && stage === 0 ? 'Mate in 2 starts with a forcing move, usually a check, that leaves every defense losing.' : 'Look for a move after which the general has no escape and nothing can block or capture.') + ' Try again.'); }
+        } else { if (opt.onResult) { if (first) x.prating = App.elo(x.prating, p.rating, 0, 36); first = false; B.render(); co.innerHTML = App.coachMove('wrong', '<b>' + mvText(s, m) + '</b> doesn’t do it.'); return finishBL(false); } if (first) { ratePuzzle(p, 0); App.save(); } first = false; B.render(); co.innerHTML = App.coachMove('wrong', '<b>' + mvText(s, m) + '</b> doesn’t do it. ' + (p.kind === 'win' ? 'Look for a capture or fork that wins material by force.' : two && stage === 0 ? 'Mate in 2 starts with a forcing move, usually a check, that leaves every defense losing.' : 'Look for a move after which the general has no escape and nothing can block or capture.') + ' Try again.'); }
       } });
       co.innerHTML = App.coachHTML('info', p.kind === 'mate' ? 'Find the checkmate in one move.' : two ? 'Checkmate in two moves: find a forcing first move. Whatever they answer, you mate next.' : 'Find the move that wins material.');
       function hintMove() { return two && stage === 1 ? mateIn1(s)[0] : two ? (E.legal(s).filter(function (m) { return forcesMate2(s, m); })[0] || p.sol[0]) : p.sol[0]; }
@@ -769,5 +770,5 @@ var XQ = (function () {
   }
   App.reg('xq', { home: home, place: place, baseline: baseline, report: report, quick: quick });
   if (typeof applyDistract === 'function') applyDistract(LESSONS.filter(function (l) { return l.q && l.q.length === 3; }).map(function (l) { return l.q; }), 0, 1);
-  return { baseline: baseline, ready: ready, book: book, bookDrill: bookDrill, wxf: wxf, BOOK: BOOK, estElo: estElo, xIdea: xIdea, analyse: analyse, makeDrill: makeDrill, home: home, lesson: lesson, LESSONS: LESSONS, playMenu: playMenu, play: play, puzzles: puzzles, charsQuiz: charsQuiz, drill: drill, BOTS: BOTS, CHARS: CHARS, mastered: mastered, hasPuzzles: function () { return XP.length > 0; } };
+  return { st: st, XP: XP, NAME: NAME, sqName: sqName, mvText: mvText, mount: mount, boardHTML: boardHTML, threat: threat, mateIn1: mateIn1, forcesMate2: forcesMate2, ratePuzzle: ratePuzzle, baseline: baseline, ready: ready, book: book, bookDrill: bookDrill, wxf: wxf, BOOK: BOOK, estElo: estElo, xIdea: xIdea, analyse: analyse, makeDrill: makeDrill, home: home, lesson: lesson, LESSONS: LESSONS, playMenu: playMenu, play: play, puzzles: puzzles, charsQuiz: charsQuiz, drill: drill, BOTS: BOTS, CHARS: CHARS, mastered: mastered, hasPuzzles: function () { return XP.length > 0; } };
 })();
