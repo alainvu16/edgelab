@@ -3,7 +3,7 @@ Live at https://alainvu16.github.io/edgelab. On iPhone: open it in Safari, then 
 
 THE MAP
 index.html     page, look (all shared styles), icons, start-up
-core.js        saves, backups, navigation and slide/swipe, sheets, Home (Today), running the plan and quick play, settings
+core.js        saves, backups, navigation, the bottom bar and slide/swipe, sheets, Home (Today), running the plan and quick play, settings
 pace.js        your speed and accuracy, today's plan, how many new ideas a day, the Progress screen
 house.js       The House: play-money bets against your own average, last call
 blackjack.js   Games page: blackjack against a dealer, with a coach that prices each mistake. Off the daily plan

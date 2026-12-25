@@ -338,8 +338,8 @@ var App = (function () {
   // ---------- navigation ----------
   var mods = {}, curTab = 'home', stack = [];
   function reg(name, mod) { mods[name] = mod; }
-  // the bottom bar: Today, Games, Markets, Progress. Chess, xiangqi and poker are sections of their own that sit one step under Games
-  var HUBS = { home: function () { home(); }, games: function () { gamesScreen(); }, progress: function () { PC.screen(); } }, UNDER = { chess: 'games', xq: 'games', poker: 'games' }, gamesShot = null;
+  // the bottom bar: Today, Games, Markets, Words, Progress. Chess, xiangqi and poker are sections of their own that sit one step under Games
+  var HUBS = { home: function () { home(); }, games: function () { gamesScreen(); }, words: function () { wordsScreen(); }, progress: function () { PC.screen(); } }, UNDER = { chess: 'games', xq: 'games', poker: 'games' }, gamesShot = null;
   function depth() { return stack.length + (UNDER[curTab] ? 1 : 0); }
   function mark(name) { document.body.dataset.area = name; $$('#tabs button').forEach(function (b) { b.setAttribute('aria-current', b.dataset.tab === (UNDER[name] || name) ? 'true' : 'false'); }); }
   function tab(name) {
@@ -1113,15 +1113,28 @@ var App = (function () {
         '<p class="foot">Each game sets its own level from how you play. All of it works offline, and none of it counts against today’s plan.</p>';
       $('#gchess', v).onclick = function () { tab('chess'); };
       $$('[data-g]', v).forEach(function (b) { b.onclick = list[+b.dataset.g].go; });
-      $$('[data-game]', v).forEach(function (b) { b.onclick = function () { ({ vocab: WZ.vocab, think: TH.quiz, books: WZ.library, wisdom: WZ.wisdomScreen, math: function () { MM.drill(); }, street: function () { ST.home(); }, words: function () { GL.drill(); }, mix: function () { quickPlay(); } })[b.dataset.game](); }; });
+      wireGames(v);
     });
   }
+  function due(f) { try { return f() || 0; } catch (e) { return 0; } } // how many are waiting for review, or 0 if that part has nothing yet
+  var LAUNCH = { vocab: function () { WZ.vocab(); }, words: function () { GL.drill(); }, wisdom: function () { WZ.wisdomScreen(); }, ask: function () { WZ.sageQuiz(); }, library: function () { WZ.quoteLibrary(); }, books: function () { WZ.library(); }, think: function () { TH.quiz(); }, math: function () { MM.drill(); }, street: function () { ST.home(); }, mix: function () { quickPlay(); } };
+  function wireGames(v) { $$('[data-game]', v).forEach(function (b) { b.onclick = LAUNCH[b.dataset.game]; }); }
   function gamesHTML() {
-    var due = 0, gl = 0, sq = 0, st0 = 0; try { due = WZ.dueCount(); } catch (e) {} try { gl = GL.dueCount(); } catch (e) {} try { sq = WZ.sageCount() ? WZ.sageDue() : 0; } catch (e) {} try { st0 = ST.due(); } catch (e) {}
+    var st0 = due(ST.due);
     function g(key, k, name, n) { return '<button class="game" data-game="' + key + '">' + tile(k) + '<span class="gn">' + name + '</span><span class="gs">' + (n || '') + '</span></button>'; }
-    return '<div><h3 class="gh">Quick games</h3><div class="games">' +
-      g('vocab', 'words', 'Word Duel', due ? due + ' due' : '') + g('words', 'words', 'Words to Know', gl ? gl + ' to learn' : '') + g('math', 'math', 'Quick Math') + g('street', 'street', 'Street Smarts', st0 ? st0 + ' to review' : '') +
-      g('think', 'think', 'Outside the Box') + g('wisdom', 'quotes', 'Metaphor Match', sq ? sq + ' to review' : '') + g('books', 'books', 'Audiobooks') + g('mix', 'edge', 'Endless mix') + '</div></div>';
+    return '<div><h3 class="gh">Quick games</h3><div class="games">' + g('math', 'math', 'Quick Math') + g('street', 'street', 'Street Smarts', st0 ? st0 + ' to review' : '') + g('think', 'think', 'Outside the Box') + g('mix', 'edge', 'Endless mix') + '</div></div>';
+  }
+  // the Words tab: vocabulary and quotes. The big button is whatever has the most waiting for review
+  function wordsScreen() {
+    screen('Words', function (v) {
+      var w = due(GL.dueCount), d = due(WZ.dueCount), q = due(WZ.sageCount) ? due(WZ.sageDue) : 0, got = due(WZ.sageCount);
+      var top = [[q, 'ask', 'quotes', 'Review your quotes', 'Who said it, what it means and when to use it.'], [d, 'vocab', 'words', 'Review your vocabulary', 'Words you’ve met before, just as you’re about to forget them.'], [w, 'words', 'words', 'Learn the words you need', 'The terms behind markets, chess and poker.']].sort(function (a, b) { return b[0] - a[0]; })[0];
+      if (!top[0]) top = [0, 'vocab', 'words', 'Learn a few new words', 'Nothing is waiting for review, so this is a good time for new ones.'];
+      v.innerHTML = '<h1>Words</h1><section class="hero"><div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:14px">' + tile(top[2]) + '<div class="grow"><h2>' + top[3] + '</h2><p class="mute">' + top[4] + (top[0] ? ' ' + top[0] + ' waiting.' : '') + '</p></div></div><button class="btn primary big" data-game="' + top[1] + '">Start</button></section>' +
+        '<div><h3 class="gh">Words</h3><div class="group">' + cell('data-game="vocab"', 'words', 'Word Duel', d ? d + ' to review' : 'Stronger vocabulary, one duel at a time') + cell('data-game="words"', 'words', 'Words to Know', w ? w + ' to learn' : 'The terms your subjects use') + '</div></div>' +
+        '<div><h3 class="gh">Quotes</h3><div class="group">' + cell('data-game="wisdom"', 'quotes', 'Metaphor Match', q ? q + ' to review' : got + ' of ' + WZ.sageTotal + ' earned') + cell('data-game="library"', 'quotes', 'Quote library', 'All ' + WZ.sageTotal + ', with their sources') + cell('data-game="books"', 'books', 'Audiobooks') + '</div></div>';
+      wireGames(v);
+    });
   }
 
   // ---------- engine bridge (web worker, sync fallback) ----------
