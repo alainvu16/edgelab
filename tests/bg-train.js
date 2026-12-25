@@ -1,0 +1,12 @@
+// Trains the backgammon bot by playing itself, and writes bgnet.js. node tests/bg-train.js 300000 [start from the saved net: 1]
+// After each play the network's guess is moved toward its own guess one turn later (temporal difference learning), and at the end toward the real result.
+var BG = require('../bgammon.js'), fs = require('fs'), path = require('path'), N = +process.argv[2] || 1000, H = 40, NI = BG.NI, net = BG.net(), OUT = path.join(__dirname, '..', 'bgnet.js'), W, i;
+function rnd(n) { var a = new Float64Array(n); for (var i = 0; i < n; i++) a[i] = (Math.random() - .5) * .2; return a; }
+if (process.argv[3] && fs.existsSync(OUT)) { BG.unpack(require('../bgnet.js')); W = BG.net().W; } else { W = { a: rnd(H * NI), b: rnd(H), c: rnd(3 * H), d: rnd(3) }; BG.load(W); }
+function die() { return 1 + Math.floor(Math.random() * 6); }
+function learn(x, target, al) { var n = net.run(x), HO = net.HO, OU = net.OU, IX = net.IX, VL = net.VL, dk = [0, 0, 0], k, h, i; for (k = 0; k < 3; k++) dk[k] = al * (target[k] - OU[k]); // cross-entropy step
+  for (h = 0; h < H; h++) { var g = 0; for (k = 0; k < 3; k++) { g += dk[k] * W.c[k * H + h]; W.c[k * H + h] += dk[k] * HO[h]; } g *= HO[h] * (1 - HO[h]); W.b[h] += g; var r = h * NI; for (i = 0; i < n; i++) W.a[r + IX[i]] += g * VL[i]; } for (k = 0; k < 3; k++) W.d[k] += dk[k]; }
+function save() { var all = [W.a, W.b, W.c, W.d], n = 0, k = 0; all.forEach(function (a) { n += a.length; a.forEach(function (v) { k = Math.max(k, Math.abs(v)); }); }); var b = Buffer.alloc(n * 2), p = 0; all.forEach(function (a) { a.forEach(function (v) { b.writeInt16LE(Math.round(v / k * 32767), p); p += 2; }); }); fs.writeFileSync(OUT, '// Made by tests/bg-train.js: what the backgammon bot learned from playing itself. Not written by hand\nvar BGNET = { h: ' + H + ', k: ' + k + ', w: "' + b.toString('base64') + '" };\nif (typeof module !== \'undefined\') module.exports = BGNET; else BG.unpack(BGNET);\n'); }
+var t0 = Date.now(); for (var g = 1; g <= N; g++) { var al = g < N * .3 ? .1 : g < N * .7 ? .04 : .012, x = BG.fresh(), prev = null, a = die(), b = die(); while (a === b) b = die();
+  for (;;) { var p = BG.plays(x, a, b), best = null, e = -9, q = null; for (i = 0; i < p.length; i++) { var z = BG.guess(p[i].x), y = BG.eq(z); if (y > e) { e = y; best = p[i].x; q = z; } } if (prev) learn(prev, [1 - q[0], q[2], q[1]], al); if (BG.won(best)) break; prev = best; x = BG.flip(best); a = die(); b = die(); }
+  if (g % 20000 === 0) { console.log(g, ((Date.now() - t0) / g).toFixed(2) + ' ms a game'); save(); } } save();
