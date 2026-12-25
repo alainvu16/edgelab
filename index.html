@@ -234,6 +234,8 @@ button.cell{cursor:pointer}button.cell:active{background:var(--panel2)}
 .coach{border-left:0;background:var(--panel);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:6px}
 .coach .h{display:flex;gap:8px;align-items:center;font-weight:600}
 .coach p{font-size:16px}
+.tips{color:var(--muted)}.tips p{color:var(--fg)}.tips p:empty{display:none}.tips[open]>*+*{margin-top:6px}
+.why summary{list-style:none;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer;color:var(--muted);font-weight:400}.why summary::-webkit-details-marker{display:none}.why[open]{flex:1 1 100%}.why span{display:block;font-weight:400;padding-top:6px}.coach .h:has(.why){flex-wrap:wrap}
 .coach .pill{border:0;padding:0;font-size:16px}
 .simp{display:none;align-self:flex-start}.can-simp .simp{display:inline-flex}.simp[hidden]{display:none!important}
 .simpout{background:var(--panel2);border-radius:8px;padding:8px 10px;line-height:1.5}

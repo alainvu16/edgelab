@@ -404,53 +404,73 @@ var XQ = (function () {
   }
   function playMenu() {
     App.screen('Play the bot', function (v) {
-      var x = st();
-      v.innerHTML = '<p class="mute">You play Red and move first. Every move gets graded and explained.</p><div class="seg" id="md"><button aria-pressed="' + (!ready()) + '" data-m="guided">Guided</button><button aria-pressed="' + ready() + '" data-m="coach">Coached</button><button aria-pressed="false" data-m="casual">Just play</button></div><div class="list">' + BOTS.map(function (b) {
+      var x = st(), L = live();
+      v.innerHTML = '<p class="mute">You play Red and move first. Every move gets graded and explained.</p><div class="seg" id="md"><button aria-pressed="' + (!ready()) + '" data-m="guided">Guided</button><button aria-pressed="' + ready() + '" data-m="coach">Coached</button><button aria-pressed="false" data-m="casual">Just play</button></div><div class="list">' + (L ? '<button class="item" id="cont"><span class="grow"><span class="t">Finish your game with ' + BOTS[L.lv - 1].name + '</span><br><span class="s">Move ' + (Math.floor(L.h.length / 2) + 1) + '. Starting a new one replaces it.</span></span><span class="end">›</span></button>' : '') + BOTS.map(function (b) {
         var open = b.lv <= x.level;
         return '<button class="item' + (open ? '' : ' locked') + (b.lv < x.level ? ' done' : '') + '" data-b="' + b.lv + '"><span class="grow"><span class="t">' + b.lv + '. ' + b.name + '</span><br><span class="s">Looks ' + b.depth + ' move' + (b.depth > 1 ? 's' : '') + ' ahead</span></span><span class="end">' + (b.lv < x.level ? '✓ beaten' : open ? 'play ›' : 'locked') + '</span></button>';
       }).join('') + '</div>';
+      if (L) $('#cont', v).onclick = function () { play(L.lv, L.casual, L.guided, true); };
       var mode = ready() ? 'coach' : 'guided';
       $$('[data-m]', v).forEach(function (b) { b.onclick = function () { mode = b.dataset.m; $$('[data-m]', v).forEach(function (q) { q.setAttribute('aria-pressed', q === b); }); $$('[data-b]', v).forEach(function (q) { q.classList.toggle('locked', mode === 'coach' && +q.dataset.b > st().level); }); }; });
       $$('[data-b]', v).forEach(function (b) { b.onclick = function () { var lv = +b.dataset.b; if (mode !== 'coach' || lv <= st().level) play(lv, mode === 'casual', mode === 'guided'); }; });
     });
   }
+  // the game you left half-played (App.S.xq.live), or null. A damaged one is dropped
+  function live() {
+    var x = st(), L = x.live; if (!L) return null;
+    try { if (!BOTS[L.lv - 1] || !Array.isArray(L.h) || !L.h.length || !replay(L.h) || !E.legal(replay(L.h)).length) throw 0;
+      L.log = (Array.isArray(L.log) ? L.log : []).filter(function (a) { return a && typeof a.grade === 'string' && isFinite(a.loss) && typeof a.text === 'string'; }); return L; } catch (e) { delete x.live; return null; }
+  }
+  // moves as [from, to] played from the start; null if one isn't legal. each(s) is called after every move
+  function replay(h, each) {
+    var s = E.start(); for (var i = 0; i < h.length; i++) { var m = E.legal(s).filter(function (q) { return Array.isArray(h[i]) && q.f === h[i][0] && q.t === h[i][1]; })[0]; if (!m) return null; E.make(s, m); if (each) each(s); } return s;
+  }
+  // the game for today's plan and Play now, once you've read how the pieces move. Guided until you're ready
+  function game() {
+    var x = st(), L = live(), b = BOTS[L ? L.lv - 1 : x.level - 1] || BOTS[0]; if (!L && !LESSONS.slice(0, 6).every(function (l) { return x.lessons[l.id]; })) return null;
+    return { label: L ? 'Finish your xiangqi game' : 'Play xiangqi: ' + b.name + ' bot', why: L ? 'You’re on move ' + (Math.floor(L.h.length / 2) + 1) + ' against ' + b.name + '.' : ready() ? 'A real game. The coach speaks up when a move costs you.' : 'A guided game: the coach rings a good move each turn.', target: 1,
+      go: function () { var N = live(); if (N) return play(N.lv, N.casual, N.guided, true); play(b.lv, false, !ready()); } };
+  }
   // Oct 18 (Alain: "I barely know how to play … it won't teach me how to actually play before playing the bot"):
   // guided games suggest a good move every turn with the reason; they don't count toward your record.
   // Regular bot games come into quick play only once you're ready: rules lessons, 10 puzzles, 2 guided games.
   function ready() { var x = st(); return LESSONS.slice(0, 6).every(function (l) { return x.lessons[l.id]; }) && Object.keys(x.psolved || {}).length >= 10 && (x.guided || 0) >= 2; }
-  function play(lv, casual, guided) {
+  function play(lv, casual, guided, resume) {
     var bot = BOTS[lv - 1]; if (guided) casual = false;
     App.screen(bot.name + ' bot' + (guided ? ' · guided' : casual ? ' · just play' : ''), function (v) {
-      var s = E.start(), busy = false, over = false, log = [], reps = {};
+      var L = resume ? live() : null, reps = {}, s = L ? replay(L.h, function (z) { var key = z.b.join(',') + z.turn; reps[key] = (reps[key] || 0) + 1; }) : E.start(), busy = false, over = false, log = L ? L.log : [], moves = L ? L.h.slice() : []; resume = true; if (!L) delete st().live;
+      var bd = null, gone = function () { return !bd.isConnected; }; // you left: nothing moves on without you
+      function keep() { if (over) return; if (moves.length) st().live = { lv: lv, casual: !!casual, guided: !!guided, help: assisted || 0, h: moves, log: log.map(function (a) { return { grade: a.grade, loss: a.loss, text: a.loss > 50 ? a.text : '' }; }) }; else delete st().live; App.save(); }
       v.innerHTML = '<div class="row"><span class="pill acc">You: Red</span><span class="pill">Bot Lv ' + lv + ' ~' + LV_ELO[lv - 1] + '</span>' + (casual || guided ? '' : '<span class="pill" id="rt"></span>') + '<span class="grow"></span><span class="mono small mute" id="pc"></span></div><div id="bd"></div><div id="watch"></div><div id="co"></div><div id="op" class="small mute"></div>' +
         '<div class="btns" id="bt"><button class="btn" id="hn">Hint</button><button class="btn" id="tb">Take back</button><button class="btn ghost" id="rs">Resign</button></div>' + (casual || guided ? '' : '<button class="btn sm ghost" id="ind" style="width:100%"></button>');
       var co = $('#co', v), opEl = $('#op', v);
-      var B = mount($('#bd', v), s, { canMove: function () { return !busy && !over && s.turn === 'r'; }, onMove: onMove });
-      co.innerHTML = casual ? '' : App.coachHTML('info', guided ? '<b>Guided game.</b> Every turn the coach marks a good move (ringed piece, green dot where it goes) and says why. Follow it, or try your own: either way you get graded, and this game doesn’t count toward your record.' : 'Your move. A classic start: cannon to the center file (b3 or h3 to e3).');
+      bd = $('#bd', v); var B = mount(bd, s, { canMove: function () { return !busy && !over && s.turn === 'r'; }, onMove: onMove });
+      co.innerHTML = casual ? '' : App.coachHTML('info', L ? 'Your game, where you left it.' : guided ? '<b>Guided game.</b> The coach rings a good move each turn. Follow it or try your own.' : 'Your move. A classic start: cannon to the center file (b3 or h3 to e3).');
       var xs = st(); if (xs.ind === undefined) xs.ind = true;
-      var assisted = false; function ratedPill(why) { if (why) assisted = assisted || why; var p0 = v.querySelector('#rt'); if (p0) p0.textContent = assisted ? 'Unrated · ' + assisted : 'Rated'; }
+      var assisted = L && typeof L.help === 'string' ? App.esc(L.help) : false; function ratedPill(why) { if (why) assisted = assisted || why; var p0 = v.querySelector('#rt'); if (p0) p0.textContent = assisted ? 'Unrated · ' + assisted : 'Rated'; }
       function indLabel() { var b = v.querySelector('#ind'); if (b) b.textContent = 'Best-move indicator: ' + (xs.ind ? 'On' : 'Off'); }
-      if (!casual && !guided) { indLabel(); v.querySelector('#ind').onclick = function () { xs.ind = !xs.ind; App.save(); indLabel(); if (xs.ind) suggest(); else { B.ui.hint = null; B.render(); var sg = v.querySelector('#sg'); if (sg) sg.innerHTML = ''; } }; }
-      ratedPill(); showWatch(); suggest();
+      if (!casual && !guided) { indLabel(); v.querySelector('#ind').onclick = function () { xs.ind = !xs.ind; App.save(); indLabel(); if (xs.ind) suggest(); else { B.ui.hint = null; B.render(); $('#sg', v).innerHTML = ''; } }; }
+      ratedPill(); if (s.turn === 'r') { showWatch(); suggest(); } else { busy = true; setTimeout(botMove, 150); }
       function suggest() { // guided games, or the best-move indicator in coached games: highlight a good move with the reason
         if (!(guided || (!casual && xs.ind)) || over || s.turn !== 'r') return;
         App.engine({ game: 'xq', op: 'best', b: s.b, turn: s.turn, ply: s.ply, depth: 3, ms: 700 }).then(function (r) {
           if (over || s.turn !== 'r' || !r || !r.move || !(guided || xs.ind)) return; B.ui.hint = r.move; if (!guided) ratedPill('indicator on'); B.render(); try {
           var note = '<b>Suggested: ' + mvText(s, r.move) + '</b> (ringed piece → green dot): ' + xIdea(s, r.move, 'your', 'their') + '.';
-          var sg = v.querySelector('#sg'); if (!sg) { sg = document.createElement('div'); sg.id = 'sg'; $('#watch', v).before(sg); } sg.innerHTML = App.coachHTML('info', note); } catch (e) {} // note: App.$ returns a blank div when nothing matches
+          $('#sg', v).innerHTML = note; } catch (e) {} // note: App.$ returns a blank div when nothing matches
         });
       }
       function onMove(m) {
         var before = E.clone(s);
-        E.make(s, m); B.ui.last = m; B.ui.hint = null; B.render(); busy = true; $('#watch', v).innerHTML = ''; if (v.querySelector('#sg')) v.querySelector('#sg').innerHTML = '';
+        E.make(s, m); moves.push([m.f, m.t]); B.ui.last = m; B.ui.hint = null; B.render(); busy = true; if (E.legal(s).length) keep(); $('#watch', v).innerHTML = '';
         co.innerHTML = casual ? '' : '<div class="thinking">Coach is checking your move</div>'; opEl.textContent = '';
         analyse(before, m).then(function (a) {
+          if (gone()) return;
           log.push(a);
           if (!casual && (a.grade === 'mistake' || a.grade === 'blunder')) { var xx = st(); xx.err = xx.err || { hang: 0, mate: 0, other: 0 }; xx.err[/hanging/.test(a.text) ? 'hang' : /checkmate/.test(a.text) ? 'mate' : 'other']++; App.save(); }
           if (over) return;
-          if (!casual) co.innerHTML = App.coachMove(a.grade, a.text, null, !!(assisted || guided));
+          if (!casual) co.innerHTML = App.coachPlay(a.grade, a.text, !!(assisted || guided));
           $('#pc', v).textContent = 'Move ' + Math.ceil(s.ply / 2);
-          if (checkEnd()) return;
+          if (checkEnd()) return; keep();
           setTimeout(botMove, 150);
         });
       }
@@ -458,12 +478,12 @@ var XQ = (function () {
         opEl.innerHTML = '<span class="thinking">Bot is thinking</span>';
         var before = E.clone(s);
         App.engine({ game: 'xq', op: 'best', b: s.b, turn: s.turn, ply: s.ply, depth: bot.depth, noise: bot.noise, ms: bot.ms }).then(function (r) {
-          if (over) return;
-          E.make(s, r.move); B.ui.last = r.move; B.render();
+          if (over || gone()) return;
+          E.make(s, r.move); moves.push([r.move.f, r.move.t]); B.ui.last = r.move; B.render();
           var t = threat(s);
           opEl.innerHTML = casual ? 'Bot played <b>' + mvText(before, r.move) + '</b>.' : 'Bot played <b>' + mvText(before, r.move) + '</b>: ' + xIdea(before, r.move, 'their', 'your') + '.' + (t && t.gain >= 300 ? ' <b>Watch your ' + NAME[t.t] + '.</b>' : '');
           busy = false;
-          if (!checkEnd()) { showWatch(); suggest(); }
+          if (!checkEnd()) { keep(); showWatch(); suggest(); }
         });
       }
       function showWatch() {
@@ -476,7 +496,7 @@ var XQ = (function () {
         else if (checks.length) cues.push('<b>Checks:</b> you have ' + checks.length + ' (' + checks.slice(0, 2).map(function (m) { return mvText(s, m); }).join(', ') + '). Look at each.');
         var mine = threat(s); if (mine && mine.gain >= 100) cues.push('<b>Opportunity:</b> ' + mine.txt + ' wins material. Make sure it isn’t a trap.');
         if (!cues.length) cues.push('<b>Quiet position.</b> Get your chariots to open files, and ask what their last move is preparing.');
-        w.innerHTML = '<div class="panel" style="gap:4px;padding:10px 12px"><span class="eyebrow">Pay attention to</span>' + cues.map(function (c) { return '<div class="small">' + c + '</div>'; }).join('') + '</div>';
+        w.innerHTML = App.tips(cues.map(function (c) { return '<p class="small">' + c + '</p>'; }).join('') + '<p class="small" id="sg"></p>');
       }
       function checkEnd() {
         var key = s.b.join(',') + s.turn; reps[key] = (reps[key] || 0) + 1;
@@ -486,7 +506,8 @@ var XQ = (function () {
       }
       function finish(res) {
         over = true; busy = false;
-        var x = st();
+        var x = st(), T = res === 'w' ? 'You won' : res === 'l' ? 'The bot won' : 'A draw'; delete x.live; $('#watch', v).innerHTML = '';
+        if (casual || guided) App.gameOver('xq', T, guided ? 'Guided game ' + ((x.guided || 0) + 1) + ' done.' : 'A game just for fun. Nothing counted.');
         if (casual) {
           x.casual = x.casual || { w: 0, l: 0, d: 0 }; x.casual[res]++; App.save(); if (res === 'w') App.celebrate('xq');
           co.innerHTML = '<div class="panel"><h2>' + (res === 'w' ? 'You won!' : res === 'l' ? 'Bot won' : 'Draw') + '</h2><p>Casual game: nothing counted.</p></div>' + WZ.card(res === 'w' ? 'win' : 'loss', true); opEl.textContent = '';
@@ -513,6 +534,7 @@ var XQ = (function () {
         App.save();
         var accs = log.map(function (a) { return 100 * Math.exp(-a.loss / 300); });
         var acc = accs.length ? Math.round(accs.reduce(function (p, q) { return p + q; }, 0) / accs.length) : 0;
+        App.gameOver('xq', T, 'Accuracy ' + acc + '% over ' + log.length + ' moves.');
         x.acc = (x.acc || []).concat([acc]).slice(-20); App.save();
         var worst = log.slice().sort(function (a, b) { return b.loss - a.loss; })[0];
         co.innerHTML = '<div class="panel"><h2>' + (res === 'w' ? 'You won!' : res === 'l' ? 'Bot won' : 'Draw') + '</h2><div class="stats"><div class="stat"><span class="v">' + acc + '%</span><span class="k">Accuracy</span></div><div class="stat"><span class="v">' + log.length + '</span><span class="k">Your moves</span></div></div><p>' +
@@ -531,7 +553,7 @@ var XQ = (function () {
       };
       $('#tb', v).onclick = function () {
         if (busy || over || s.hist.length < 2) return;
-        ratedPill('take-back used'); E.undo(s); E.undo(s); log.pop(); B.ui.last = null; B.ui.hint = null; B.render(); co.innerHTML = App.coachHTML('info', 'Taken back. Your move.'); opEl.textContent = ''; suggest();
+        ratedPill('take-back used'); E.undo(s); E.undo(s); log.pop(); moves.length = Math.max(0, moves.length - 2); keep(); B.ui.last = null; B.ui.hint = null; B.render(); co.innerHTML = App.coachHTML('info', 'Taken back. Your move.'); opEl.textContent = ''; showWatch(); suggest();
       };
       $('#rs', v).onclick = function () { if (!over) finish('l'); };
     });
@@ -716,8 +738,8 @@ var XQ = (function () {
     if (bn) out.push({ label: 'Opening book: ' + bn.o.name, why: 'Drill ' + bn.o.lines[bn.k].name + ' until you can play it clean three times.', go: function () { bookDrill(bn.o, bn.k); }, quota: 1, w: 1 });
     if (XP.length) out.push({ label: 'Xiangqi puzzles', why: 'Rated tactics from real positions.', go: function () { puzzles(); }, quota: 5, w: 2.6 });
     if (XP.some(function (p) { return p.kind === 'mate2'; }) && Object.keys(x.psolved || {}).length >= 15) out.push({ label: 'Xiangqi: mate in 2', why: 'A forcing first move, then the finish. Builds the calculation real games need.', go: function () { puzzles({ kind: 'mate2' }); }, quota: 4, w: 1.4 }); // Oct 18: Alain wants more puzzles and play
-    if (ready()) out.push({ label: 'Coached game vs ' + BOTS[x.level - 1].name, why: 'Every move graded in plain English.', go: function () { play(x.level); }, quota: 1, w: 2 });
-    else if (Object.keys(x.psolved || {}).length >= 5) out.push({ label: 'Guided game: learn to play', why: 'The coach highlights a good move every turn and says why. Doesn’t count toward your record.', go: function () { play(1, false, true); }, quota: 1, w: 1.4 });
+    if (ready()) out.push({ label: 'Coached game vs ' + BOTS[x.level - 1].name, why: 'Every move graded in plain English.', go: function () { game().go(); }, quota: 1, w: 2 });
+    else if (Object.keys(x.psolved || {}).length >= 5) out.push({ label: 'Guided game: learn to play', why: 'The coach highlights a good move every turn and says why. Doesn’t count toward your record.', go: function () { var g = game(); if (g) g.go(); else play(1, false, true); }, quota: 1, w: 1.4 });
     if (CHARS.filter(mastered).length < CHARS.length) out.push({ label: 'Piece characters', why: rep.text.indexOf('characters') >= 0 ? rep.text : 'Read the pieces without English letters.', go: charsQuiz, quota: 1, w: .8 });
     // Oct 18: Move trainer is no longer in quick play ("not guessing where pieces can move"); it stays under Pick it myself
     return out;
@@ -768,7 +790,7 @@ var XQ = (function () {
       App.baselineReport('xq');
     }
   }
-  App.reg('xq', { home: home, place: place, baseline: baseline, report: report, quick: quick });
+  App.reg('xq', { home: home, place: place, baseline: baseline, report: report, quick: quick, game: game });
   if (typeof applyDistract === 'function') applyDistract(LESSONS.filter(function (l) { return l.q && l.q.length === 3; }).map(function (l) { return l.q; }), 0, 1);
-  return { st: st, XP: XP, NAME: NAME, sqName: sqName, mvText: mvText, mount: mount, boardHTML: boardHTML, threat: threat, mateIn1: mateIn1, forcesMate2: forcesMate2, ratePuzzle: ratePuzzle, baseline: baseline, ready: ready, book: book, bookDrill: bookDrill, wxf: wxf, BOOK: BOOK, estElo: estElo, xIdea: xIdea, analyse: analyse, makeDrill: makeDrill, home: home, lesson: lesson, LESSONS: LESSONS, playMenu: playMenu, play: play, puzzles: puzzles, charsQuiz: charsQuiz, drill: drill, BOTS: BOTS, CHARS: CHARS, mastered: mastered, hasPuzzles: function () { return XP.length > 0; } };
+  return { live: live, st: st, XP: XP, NAME: NAME, sqName: sqName, mvText: mvText, mount: mount, boardHTML: boardHTML, threat: threat, mateIn1: mateIn1, forcesMate2: forcesMate2, ratePuzzle: ratePuzzle, baseline: baseline, ready: ready, book: book, bookDrill: bookDrill, wxf: wxf, BOOK: BOOK, estElo: estElo, xIdea: xIdea, analyse: analyse, makeDrill: makeDrill, home: home, lesson: lesson, LESSONS: LESSONS, playMenu: playMenu, play: play, puzzles: puzzles, charsQuiz: charsQuiz, drill: drill, BOTS: BOTS, CHARS: CHARS, mastered: mastered, hasPuzzles: function () { return XP.length > 0; } };
 })();
