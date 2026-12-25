@@ -283,7 +283,7 @@ var MK = (function () {
         // the phone checks key words, not meaning, so you can overrule it: put the save back as it was and grade it the other way
         $('#flip', container).onclick = function () {
           var old = JSON.parse(before), m3 = App.S.mkt; Object.keys(m3).forEach(function (k) { delete m3[k]; }); Object.assign(m3, old);
-          credit = credit ? 0 : 1; m3.flips = (m3.flips || 0) + 1; save(credit);
+          credit = credit ? 0 : 1; m3.flips = (m3.flips || 0) + 1; save(credit); PC.regrade(credit);
           $('#bk2', container).textContent = credit ? 'Counted as right. Next review: ' + whenText(res.next) + '.' : 'Counted as a miss. It comes back in a few questions, then again tomorrow.'; this.remove();
         };
         $('#nq', container).onclick = function () { n++; tapped = true; if (!count && !rapid && (n % 10 === 0 || App.planReady())) App.checkpoint(ask); else ask(); };
@@ -558,5 +558,5 @@ var MK = (function () {
     });
   }
   App.reg('mkt', { home: home, breakQuiz: breakQuiz, place: place, baseline: baseline, report: report, quick: quick });
-  return { baseline: baseline, nextIdea: nextIdea, Q: Q, learn: function () { App.screen('Learning', function (vv) { runQuiz(vv, 0, function () {}); }); }, rapid: rapid, sim: simScreen, TOPICS: TOPICS, topicSkill: topicSkill };
+  return { baseline: baseline, nextIdea: nextIdea, Q: Q, one: function (title, done) { App.screen(title, function (vv) { runQuiz(vv, 1, done); }); }, learn: function () { App.screen('Learning', function (vv) { runQuiz(vv, 0, function () {}); }); }, rapid: rapid, sim: simScreen, TOPICS: TOPICS, topicSkill: topicSkill };
 })();

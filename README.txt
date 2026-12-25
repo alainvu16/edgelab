@@ -5,6 +5,7 @@ THE MAP
 index.html     page, look (all shared styles), icons, start-up
 core.js        saves, backups, navigation and slide/swipe, sheets, Home (Today), running the plan and quick play, settings
 pace.js        your speed and accuracy, today's plan, how many new ideas a day, the Progress screen
+house.js       The House: play-money bets against your own average, last call
 markets.js     question bank, question screen, memory screen
 mktideas.js    ideas, the basics they need, wording, answer key, quote matches
 mktlearn.js    number drills, situations, offline grader, review schedule (1, 3, 7, 16, 35 days)

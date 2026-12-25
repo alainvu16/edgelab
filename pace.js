@@ -42,7 +42,15 @@ var PC = (function () {
     d[1]++; d[2] += credit;
     var pl = st().plan; if (!pl || pl.d !== today()) return;
     var it = cur && cur.k === k && !isDone(cur) ? cur : pl.items.filter(function (i) { return i.k === k && !i.skip && !isDone(i); })[0];
-    if (it) { it.n++; it.ok += credit; }
+    last = null; if (!it) return;
+    it.n++; it.ok += credit; last = { k: k, credit: credit, it: it, bet: HS.note(it, credit) };
+    if (cur) setTimeout(App.reheader, 0); // the bar at the top moves with every answer
+  }
+  // you overruled the phone's grading on the answer just given: count it the way you said
+  var last = null;
+  function regrade(credit) {
+    if (!last) return; var diff = credit - last.credit, r = sub(last.k).r; last.credit = credit;
+    r[r.length - 1] = credit; day()[2] += diff; last.it.ok += diff; if (last.bet) HS.regrade(diff); if (cur) setTimeout(App.reheader, 0);
   }
   function tick(ms) { day()[0] += ms / 1000; if (cur) cur.s += ms / 1000; }
   function secs(k) { var x = st().k[k]; return x && x.t.length >= MIN_T ? Math.max(4, median(x.t)) : GUESS[k]; }
@@ -170,5 +178,5 @@ var PC = (function () {
       App.wireStats(v);
     });
   }
-  return { NAME: NAME, note: note, mark: mark, tick: tick, secs: secs, right: right, minutes: minutes, newPerDay: newPerDay, plan: plan, items: items, isDone: isDone, next: next, swap: swap, start: start, stop: stop, go: go, curDone: curDone, roundOver: roundOver, summary: summary, screen: screen, st: st };
+  return { NAME: NAME, note: note, regrade: regrade, cur: function () { return cur; }, mark: mark, tick: tick, secs: secs, right: right, minutes: minutes, newPerDay: newPerDay, plan: plan, items: items, isDone: isDone, next: next, swap: swap, start: start, stop: stop, go: go, curDone: curDone, roundOver: roundOver, summary: summary, screen: screen, st: st };
 })();
