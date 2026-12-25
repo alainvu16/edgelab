@@ -1,8 +1,9 @@
 // The checks. From the repo folder: node tests/run.js   (needs Node and Playwright; add a folder name to also save screenshots)
+// Quicker: run its two halves at the same time, node tests/run.js app  and  node tests/run.js games
 // Serves this folder locally, opens it at iPhone size with an old, an empty and two damaged saves, plays through a daily plan, then goes offline.
 // Never touches the live site, GitHub or real progress.
 var http = require('http'), fs = require('fs'), path = require('path'), vm = require('vm'), pw = require('playwright'), saves = require('./saves.js');
-var ROOT = path.join(__dirname, '..'), SHOTS = process.argv[2], pass = 0, fails = [], extra = {};
+var ROOT = path.join(__dirname, '..'), PART = (process.argv[2] || '').match(/^(app|games)$/) ? process.argv.splice(2, 1)[0] : '', SHOTS = process.argv[2], pass = 0, fails = [], extra = {};
 function ok(name, cond, info) { if (cond) { pass++; console.log('pass  ' + name); } else { fails.push(name); console.log('FAIL  ' + name + (info !== undefined ? '  ' + JSON.stringify(info) : '')); } }
 var TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2' };
 var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].replace('/edgelab', ''), f = path.join(ROOT, u === '/' ? 'index.html' : u); var body = extra[u]; if (!body) { if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } body = fs.readFileSync(f); } r.writeHead(200, { 'Content-Type': TYPE[path.extname(f)] || 'text/plain' }); r.end(body); });
@@ -27,7 +28,9 @@ var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].rep
   async function shot(p, n) { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await p.waitForTimeout(450); await p.screenshot({ path: SHOTS + '/' + n + '.png' }); } }
   async function pass_(p) { await p.evaluate(function () { var b = document.querySelector('#hsno'); if (b) b.click(); }); await p.waitForTimeout(350); } // no bet
   var plan = function (p) { return p.evaluate(function () { return PC.plan().items.filter(function (i) { return !i.skip; }).map(function (i) { return { k: i.k, kind: i.kind, label: i.label, target: i.target, mins: i.mins, n: i.n, done: !!PC.isDone(i) }; }); }); };
+  async function answer(right) { await p.waitForTimeout(410); /* the app ignores two answers within 0.4 s */ return p.evaluate(function (right) { ['#gotc', '#gotb'].forEach(function (s) { var g = document.querySelector('#main ' + s); if (g) g.click(); }); var st = document.querySelector('#stuck'); if (st) st.click(); var o = document.querySelectorAll('#aw [data-k]'); if (!o.length) return 'none'; o[0].click(); var f = document.querySelector('#flip'); document.querySelector('#nq').click(); return 'ok'; }, right); }
 
+  if (PART !== 'games') { // the app itself
   // ---- question bank: progress uses positions, so the order must never change
   var p = await open(null), bank = await p.evaluate(function () { return MK.Q.map(function (q) { return q[2]; }); }), bf = __dirname + '/bank-order.json';
   if (!fs.existsSync(bf)) fs.writeFileSync(bf, JSON.stringify(bank, null, 0));
@@ -54,7 +57,6 @@ var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].rep
   // ---- run today's plan
   await p.click('#go'); await p.waitForTimeout(500); ok('The House offers a line and three bets', await p.evaluate(function () { return document.querySelectorAll('[data-bet]').length === 3 && /of \d+/.test(document.querySelector('.hsline .v').textContent); })); await shot(p, 'house-offer'); await p.click('#hsno'); await p.waitForTimeout(400);
   ok('Start opens the first item with a progress bar', await p.evaluate(function () { return !!document.querySelector('.planbar') && !!document.querySelector('#ans,.opt,#gotc'); })); await shot(p, 'question');
-  async function answer(right) { await p.waitForTimeout(410); /* the app ignores two answers within 0.4 s */ return p.evaluate(function (right) { ['#gotc', '#gotb'].forEach(function (s) { var g = document.querySelector('#main ' + s); if (g) g.click(); }); var st = document.querySelector('#stuck'); if (st) st.click(); var o = document.querySelectorAll('#aw [data-k]'); if (!o.length) return 'none'; o[0].click(); var f = document.querySelector('#flip'); document.querySelector('#nq').click(); return 'ok'; }, right); }
   await answer(); var n1 = (await plan(p))[0].n; ok('answers count toward the plan', n1 === 1, n1);
   await p.click('#bk'); await p.waitForTimeout(450); ok('back returns to Today and keeps your place', await p.evaluate(function () { return !!document.querySelector('.large') && document.querySelector('#go').textContent === 'Continue' && !App.qpActive(); })); await shot(p, 'home-part');
   await p.click('#go'); for (var i = 0; i < 40 && !(await plan(p))[0].done; i++) { await answer(); } await p.waitForTimeout(500);
@@ -127,6 +129,52 @@ var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].rep
   await p.click('#hstog'); await p.click('#bk'); await p.waitForTimeout(400); ok('switched off: gone from Home', await p.evaluate(function () { return !document.querySelector('#house') && !HS.canBet(PC.next()); }));
   ok('The House: no errors', !p.errs.length, p.errs); await p.context().close();
 
+  }
+  if (PART !== 'app') { // the games
+  // ---- Games page and blackjack
+  p = await open(saves.old());
+  // the published chart for 4 to 8 decks (Wikipedia, "Blackjack", with its changes for a dealer who stands on soft 17). Dealer 2 to 10, then ace
+  var CHART = { 17: 'SSSSSSSSSS', 16: 'SSSSSHHHHH', 15: 'SSSSSHHHHH', 14: 'SSSSSHHHHH', 13: 'SSSSSHHHHH', 12: 'HHSSSHHHHH', 11: 'DDDDDDDDDH', 10: 'DDDDDDDDHH', 9: 'HDDDDHHHHH', 8: 'HHHHHHHHHH', 7: 'HHHHHHHHHH', 6: 'HHHHHHHHHH', 5: 'HHHHHHHHHH',
+    A9: 'SSSSSSSSSS', A8: 'SSSSSSSSSS', A7: 'SDDDDSSHHH', A6: 'HDDDDHHHHH', A5: 'HHDDDHHHHH', A4: 'HHDDDHHHHH', A3: 'HHHDDHHHHH', A2: 'HHHDDHHHHH',
+    PA: 'PPPPPPPPPP', P10: 'SSSSSSSSSS', P9: 'PPPPPSPPSS', P8: 'PPPPPPPPPP', P7: 'PPPPPPHHHH', P6: 'PPPPPHHHHH', P5: 'DDDDDDDDHH', P4: 'HHHPPHHHHH', P3: 'PPPPPPHHHH', P2: 'PPPPPPHHHH' };
+  var bj = await p.evaluate(function (CHART) {
+    var out = { off: [], cells: 0 }, card = function (v) { return (v === 11 ? 12 : v - 2) * 4; }, two = function (t) { var a = Math.min(10, t - 2); if (t - a === a) a--; return [a, t - a]; };
+    Object.keys(CHART).forEach(function (k) { var pair = k[0] === 'P', n = k.replace(/[PA]/g, ''), a = pair ? (n === '' ? 11 : +n) : 0, cs = pair ? [a, a] : k[0] === 'A' ? [11, +n] : two(+k);
+      for (var u = 2; u <= 11; u++) { var j = BJ.worth(cs.map(card), u, { D: 1, P: pair ? 1 : 0 }); out.cells++; if (j[BJ.best(j)] - j[CHART[k][u - 2]] >= .01) out.off.push(k + ' v ' + u); } });
+    // every spot belongs to an idea or is a small hand; every idea can be dealt; every wrong choice gets a reason
+    out.ideas = BJ.ORDER.every(function (id) { for (var i = 0; i < 25; i++) { var x = BJ.spot(id), o = BJ.worth(x.cs, BJ.val(x.up), x.can), b = BJ.best(o); if (BJ.idea(x.cs, BJ.val(x.up), x.can) !== id) return false; for (var d in o) if (d !== b && !/[.]$/.test(BJ.why(x.cs, BJ.val(x.up), d, b, x.can).trim()) || /NaN|undefined/.test(BJ.why(x.cs, BJ.val(x.up), d, b, x.can))) return false; } return true; });
+    // perfect play over 60,000 hands: close to the known small loss, and never an impossible hand
+    var s = 0, N = 60000, bad = 0; for (var i = 0; i < N; i++) { var h = { bet: 0, d: [], p: [{ c: [], x: 1 }], i: 0, bad: [], n: 0 }, real = App.save; App.save = function () {}; h = BJ.deal(0); App.save = real; while (!(BJ.natural(h) || BJ.isBJ(h.d) || BJ.advance(h))) { var c = BJ.canDo(h); BJ.act(h, BJ.best(BJ.worth(h.p[h.i].c, BJ.val(h.d[0]), c))); } var r = BJ.settle(h); s += r.reduce(function (a, b) { return a + b; }, 0); if (h.p.length > 4 || r.some(isNaN) || (BJ.total(h.d).t < 17 && h.p.some(function (x) { return BJ.total(x.c).t <= 21; }) && !BJ.natural(h))) bad++; }
+    BJ.st().hand = null; out.edge = s / N * 100; out.bad = bad;
+    // pays: blackjack 3 to 2, double 2, push 0
+    var C = function (v) { return (v === 11 ? 12 : v - 2) * 4; }, S = function (d, ps) { return BJ.settle({ bet: 10, d: d.map(C), p: ps.map(function (x) { return { c: x[0].map(C), x: x[1] || 1 }; }), i: 0, bad: [], n: 0 }).join(); };
+    out.pays = [S([10, 9], [[[11, 10]]]), S([10, 11], [[[11, 10]]]), S([10, 7], [[[5, 6, 9], 2]]), S([10, 8], [[[10, 8]]]), S([10, 7], [[[10, 6, 9]]]), S([10, 9], [[[11, 10]], [[8, 10]]])];
+    // reviews: right on the due day moves on, a miss comes back tomorrow, twice in a day doesn't count twice
+    var t = ML.dayNo(), sp = BJ.st().sp; BJ.grade('pat', 1); var a1 = sp.pat.due - t; BJ.grade('pat', 1); var a2 = sp.pat.due - t; sp.pat.due = t; BJ.grade('pat', 1); var a3 = sp.pat.due - t; BJ.grade('pat', 0); BJ.grade('pat', 1); out.days = [a1, a2, a3, sp.pat.due - t].join();
+    // money: one line a day, never stuck at zero, today's plan bet stays set aside
+    var H = HS.st(), b0 = H.bank; HS.table('Blackjack', 50); HS.table('Blackjack', -20); out.money = H.bank === b0 + 30 && H.log.length === 1 && H.log[0].net === 30 && H.w === 0; H.bank = 100; H.bet = { stake: 80 }; out.free = HS.free() === 20 && HS.stakes().every(function (z) { return z.stake <= 20; }); H.bet = null; out.broke = HS.table('Blackjack', -90) && H.bank === 500; return out;
+  }, CHART);
+  ok('best play matches the published chart (' + bj.cells + ' spots)', !bj.off.length, bj.off); ok('every idea can be dealt, every mistake gets a reason', bj.ideas); ok('60,000 hands of perfect play: ' + bj.edge.toFixed(2) + '% (expected about -0.4), no broken hands', bj.edge > -2.4 && bj.edge < 1.6 && !bj.bad, bj);
+  ok('pays: blackjack 3 to 2, double, push, bust, 21 after a split pays even', bj.pays.join('|') === '1.5|0|2|0|-1|1,-1', bj.pays); ok('reviews after 1 then 3 days, a miss comes back tomorrow', bj.days === '1,1,3,1', bj.days); ok('play money: one line a day, plan bets set aside, never stuck at zero', bj.money && bj.free && bj.broke, bj);
+  await p.evaluate(function () { App.S.house = null; App.S.bj = { sp: { pat: 'x', bust: { s: 9 }, stiff: { s: 1, due: 5, last: 4 } }, win: 'no', cost: [null, 0.1], hands: -3, bet: 'big', hand: { bet: 5, d: [99], p: [] } }; App.tab('home'); });
+  ok('damaged blackjack progress: repaired, good parts kept', await p.evaluate(function () { var b = BJ.st(); return !b.hand && b.hands === 0 && b.bet === 1 && Object.keys(b.sp).join() === 'stiff' && b.win.length === 0 && b.cost.length === 1; }));
+  await p.evaluate(function () { App.S.bj = null; App.S.house = null; App.tab('home'); }); await shot(p, 'home-games'); await p.click('#games'); await p.waitForTimeout(450); await shot(p, 'games');
+  ok('Games page lists chess first, and every quick game', await p.evaluate(function () { return /^Chess/.test(document.querySelector('[data-g]').innerText.trim()) && document.querySelectorAll('[data-game]').length === 8; }));
+  await p.click('[data-g]:has-text("Blackjack")'); await p.waitForTimeout(450); await shot(p, 'bj-new'); await p.click('#bjrules'); await p.waitForTimeout(400); await shot(p, 'bj-rules'); await p.click('#bjrk'); await p.waitForTimeout(400); await p.click('#bjprac'); await p.waitForTimeout(450); await shot(p, 'bj-spot');
+  async function pickMove(right) { await p.evaluate(function (right) { var bs = Array.from(document.querySelectorAll('[data-do]')), st = document.querySelector('#bjstuck'); st.click(); var best = document.querySelector('.bjodds div span').textContent; (bs.filter(function (b) { return (b.textContent === best) === right; })[0] || bs[0]).click(); }, right); }
+  await p.click('#bjstuck'); await shot(p, 'bj-stuck'); await p.evaluate(function () { App.back(); }); await p.waitForTimeout(400); await p.click('#bjprac'); await p.waitForTimeout(400);
+  await pickMove(false); await shot(p, 'bj-wrong'); ok('a wrong choice is priced and explained', /was better, by about \$\d+ per \$100/.test(await p.innerText('.bjno')) && await p.evaluate(function () { return document.querySelectorAll('.bjlife').length === 1; }));
+  await p.click('#bjnext'); for (i = 0; i < 9; i++) { await pickMove(true); if (i === 1) await shot(p, 'bj-right'); await p.click('#bjnext'); } await shot(p, 'bj-round'); ok('10 spots, then a result with what comes back', /4[.]5 of 10/.test(await p.innerText('#view')) && /Back tomorrow/.test(await p.innerText('#view')), await p.innerText('#view'));
+  await p.click('#bjplay'); await p.waitForTimeout(400); await shot(p, 'bj-bet'); await p.click('[data-stake="1"]');
+  var turns = 0, seen = {}; for (i = 0; i < 400 && Object.keys(seen).length < 25; i++) { var r0 = await p.evaluate(function (i) { var b = document.querySelector('#bjagain'); if (b) { b.click(); return 'end' + BJ.st().hands; } var a = document.querySelectorAll('[data-do]'); a[i % a.length].click(); return 'x'; }, i); if (/end/.test(r0)) seen[r0] = 1; if (i === 9) await shot(p, 'bj-play'); }
+  ok('25 hands by tapping, money and hands add up', await p.evaluate(function () { var h = HS.st(), l = h.log.filter(function (x) { return x.t === 'Blackjack'; }); return BJ.st().hands >= 25 && l.length === 1 && (h.busts > 0 || h.bank === 1000 + l[0].net) && document.querySelector('#main').scrollWidth <= innerWidth; }), Object.keys(seen).length);
+  for (i = 0; i < 60 && !(await p.$('[data-do]')); i++) await p.click('#bjagain'); await shot(p, 'bj-hand'); var held = await p.evaluate(function () { return JSON.stringify(BJ.st().hand.p); }); await p.waitForTimeout(300); await p.reload(); await p.waitForTimeout(900); await p.evaluate(function () { BJ.screen(); }); await p.waitForTimeout(400); await p.click('#bjplay'); await p.waitForTimeout(400);
+  ok('closing the app mid-hand: the same hand is waiting', held === await p.evaluate(function () { return JSON.stringify(BJ.st().hand.p); }));
+  for (i = 0; i < 300; i++) { var c0 = await p.evaluate(function () { var a = document.querySelector('[data-do=H]'), n = document.querySelector('.bjno'), e = document.querySelector('#bjagain'); if (e && n) return 1; (e || a).click(); }); if (c0) break; } await shot(p, 'bj-lost'); await p.evaluate(function () { App.back(); }); await p.waitForTimeout(400); await shot(p, 'bj-home');
+  ok('blackjack stays off the daily plan', !(await plan(p)).some(function (i) { return i.k === 'cards'; })); ok('Games: no errors', !p.errs.length, p.errs); await p.context().close();
+
+  }
+  if (PART !== 'games') {
   // ---- next day: a fresh plan, and the promised new idea is the one asked
   p = await open((function () { var s = saves.old(); s.pace = { k: {}, days: {}, goal: 0, plan: { d: '2020-01-01', items: [{ k: 'mkt', kind: 'new', label: 'x', why: 'y', n: 3 }] } }; return s; })());
   ok('a new day builds a new plan', await p.evaluate(function () { return PC.plan().d === App.dayKey(new Date()) && PC.plan().items[0].label !== 'x'; }));
@@ -137,6 +185,8 @@ var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].rep
   p = await open(saves.old(), { serviceWorkers: 'allow' }); await p.waitForFunction(function () { return navigator.serviceWorker.controller; }); await p.context().setOffline(true); await new Promise(function (r) { server.close(r); server.closeAllConnections(); });
   var t0 = Date.now(); await p.reload(); await p.waitForSelector('#go'); var ms = Date.now() - t0; await p.waitForTimeout(250); ok('the logo leaves as soon as Home is ready', await p.evaluate(function () { return !document.getElementById('splash'); })); ok('opens with no internet (' + ms + ' ms)', ms < 3000, ms);
   await p.click('#go'); await p.waitForTimeout(500); await pass_(p); await answer(); ok('works with no internet, no errors', !p.errs.length && (await plan(p))[0].n === 1, p.errs);
-  await browser.close();
+  ok('games open with no internet', await p.evaluate(async function () { App.tab('home'); document.querySelector('#games').click(); BJ.screen(); document.querySelector('#bjprac').click(); return !!document.querySelector('[data-do=H]'); }) && !p.errs.length, p.errs);
+  }
+  await browser.close(); server.close();
   console.log('\n' + pass + ' passed, ' + fails.length + ' failed' + (fails.length ? ': ' + fails.join('; ') : '')); process.exit(fails.length ? 1 : 0);
 })().catch(function (e) { console.log('CRASHED', e); process.exit(2); });
