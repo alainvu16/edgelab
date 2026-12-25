@@ -1015,7 +1015,7 @@ var App = (function () {
       };
     });
   }
-  var TILE = { mkt: 'mkt', chess: 'chess', poker: 'poker', xq: 'xq', words: 'words', math: 'math', quotes: 'quote', street: 'street', think: 'think', books: 'books', pace: 'pace', house: 'house', cloud: 'cloud', path: 'path', edge: 'edge' };
+  var TILE = { mkt: 'mkt', chess: 'chess', poker: 'poker', xq: 'xq', words: 'words', math: 'math', quotes: 'quote', street: 'street', think: 'think', books: 'books', pace: 'pace', house: 'house', cards: 'cards', cloud: 'cloud', path: 'path', edge: 'edge' };
   function tile(k) { return '<span class="tile t-' + k + '" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19"><use href="#i-' + (TILE[k] || 'mkt') + '"/></svg></span>'; }
   function cell(id, k, t, s, end) { return '<button class="cell" ' + id + '>' + tile(k) + '<span class="grow"><span class="t">' + t + '</span>' + (s ? '<span class="s">' + s + '</span>' : '') + '</span>' + (end ? '<span class="end">' + end + '</span>' : '') + CHEV + '</button>'; }
   var CHEV = '<svg class="chev" viewBox="0 0 8 13" width="8" height="13" aria-hidden="true"><path d="M1.5 1.5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -1033,16 +1033,15 @@ var App = (function () {
             var d = PC.isDone(i); return '<button class="cell' + (d ? ' done' : '') + '" data-it="' + j + '"' + (d ? ' disabled' : '') + '><span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="grow"><span class="t">' + esc(i.label) + '</span></span><span class="end">' + (d ? 'Done' : i.mins + ' min') + '</span></button>';
           }).join('') + '</div></div>' +
         (progressScore(S) === 0 ? '<div class="group">' + cell('id="rsc"', 'cloud', 'Moving from another device?', 'Paste your backup code') + '</div>' : '') +
+        '<div class="group">' + cell('id="games"', 'cards', 'Games', GAMES.map(function (g) { return g.name; }).join(', ') + ' and more') + '</div>' +
         '<div><h3 class="gh">You</h3><div class="group">' + cell('id="pace"', 'pace', 'Progress', PC.minutes() + ' minutes a day, sized to your speed') +
           (typeof RM !== 'undefined' ? cell('id="path"', 'path', 'Path to an edge', 'Every step in all four subjects') : '') +
           (typeof EG !== 'undefined' ? cell('id="edgechip"', 'edge', 'Keep your edge', EG.chipText()) : '') + '</div></div>' +
-        gamesHTML() +
         '<p class="foot" style="text-align:center"><span id="cs">' + (cloudStatus === 'ok' ? 'Progress synced to your account.' : saveFail ? 'This phone’s storage is full, so saving failed. Open Settings, Backups.' : 'Progress saves on this phone.') + '</span> Market questions are for learning, not investment advice.</p>';
-      $('#go', v).onclick = startBet; $('#house', v).onclick = HS.screen; $('#more', v).onclick = function () { quickPlay(); };
+      $('#go', v).onclick = startBet; $('#house', v).onclick = HS.screen; $('#games', v).onclick = gamesScreen; $('#more', v).onclick = function () { quickPlay(); };
       $('#swap', v).onclick = function () { var a = PC.next(); if (PC.swap() === a) toast('That’s the last one for today'); redraw(); };
       $$('[data-it]', v).forEach(function (b) { b.onclick = function () { QP.active = QP.today = true; QP.only = null; QP.n = 0; qpLaunch(planPick(its[+b.dataset.it])); }; });
       $('#rsc', v).onclick = backupScreen; $('#pace', v).onclick = PC.screen; $('#path', v).onclick = RM.home; $('#edgechip', v).onclick = function () { EG.screen(edgeCheck); };
-      $$('[data-game]', v).forEach(function (b) { b.onclick = function () { ({ vocab: WZ.vocab, think: TH.quiz, books: WZ.library, wisdom: WZ.wisdomScreen, math: function () { MM.drill(); }, street: function () { ST.home(); }, words: function () { GL.drill(); }, mix: function () { quickPlay(); } })[b.dataset.game](); }; });
       $('#qod', v).onclick = function () { var m = $('#qodm', v); m.hidden = !m.hidden; };
       if (typeof EG !== 'undefined' && !$('#modal').innerHTML) EG.welcome(edgeCheck);
     });
@@ -1102,6 +1101,17 @@ var App = (function () {
       '<div class="group">' + sparkPath() + '</div>';
   }
   function wireStats(v) { $('#spx', v).onclick = spxSheet; $$('[data-wk]', v).forEach(function (b) { b.onclick = function () { focusCache[+b.dataset.wk].r.go(); }; }); }
+  // every game in one place. A game file adds itself with App.game({ k: icon, group, name, text(), go }), so a new one needs no change here
+  var GAMES = []; function game(g) { GAMES.push(g); }
+  function gamesScreen() {
+    screen('Games', function (v) {
+      var list = [{ k: 'chess', group: 'Board', name: 'Chess', text: function () { return 'Lessons, puzzles and bots'; }, go: function () { tab('chess'); } }, { k: 'xq', group: 'Board', name: 'Xiangqi', text: function () { return 'Chinese chess, from the basics up'; }, go: function () { tab('xq'); } }, { k: 'poker', group: 'Cards', name: 'Poker', text: function () { return 'Drills, course and a table of bots'; }, go: function () { tab('poker'); } }].concat(GAMES);
+      v.innerHTML = '<h1>Games</h1>' + list.map(function (g) { return g.group; }).filter(function (g, i, a) { return a.indexOf(g) === i; }).map(function (gr) { return '<div><h3 class="gh">' + gr + '</h3><div class="group">' + list.map(function (g, i) { return g.group === gr ? cell('data-g="' + i + '"', g.k, g.name, g.text()) : ''; }).join('') + '</div></div>'; }).join('') + gamesHTML() +
+        '<p class="foot">Each game sets its own level from how you play. All of it works offline, and none of it counts against today’s plan.</p>';
+      $$('[data-g]', v).forEach(function (b) { b.onclick = list[+b.dataset.g].go; });
+      $$('[data-game]', v).forEach(function (b) { b.onclick = function () { ({ vocab: WZ.vocab, think: TH.quiz, books: WZ.library, wisdom: WZ.wisdomScreen, math: function () { MM.drill(); }, street: function () { ST.home(); }, words: function () { GL.drill(); }, mix: function () { quickPlay(); } })[b.dataset.game](); }; });
+    });
+  }
   function gamesHTML() {
     var due = 0, gl = 0, sq = 0, st0 = 0; try { due = WZ.dueCount(); } catch (e) {} try { gl = GL.dueCount(); } catch (e) {} try { sq = WZ.sageCount() ? WZ.sageDue() : 0; } catch (e) {} try { st0 = ST.due(); } catch (e) {}
     function g(key, k, name, n) { return '<button class="game" data-game="' + key + '">' + tile(k) + '<span class="gn">' + name + '</span><span class="gs">' + (n || '') + '</span></button>'; }
@@ -1176,6 +1186,6 @@ var App = (function () {
     backupScreen: backupScreen, idkBtn: idkBtn, coachFor: coachFor, baselineSave: baselineSave, baselineReport: baselineReport, baselines: baselines, staircase: staircase, coachMove: coachMove, coachNote: coachNote, rating: rating, rate: rate, ratingInfo: ratingInfo, setRating: setRating, freshPick: freshPick, recentHas: recentHas, recentAdd: recentAdd, ghGetJSON: ghGetJSON, ghConnected: function () { return !!(GH.cfg && GH.cfg.token); }, readCode: readCode, makeCode: makeCode, snapshot: snapshot, validState: validState,
     fill: fill, tile: tile, weakSpots: function () { return focusList(9); }, weakHTML: focusHTML, statsHTML: statsHTML, wireStats: wireStats, baseline: function (k) { mods[k].baseline(); }, startToday: startToday, reheader: reheader, planReady: function () { return !!(QP.active && QP.today && PC.curDone()); }, S: null, save: save, esc: esc, say: say, sayBtn: sayBtn, $: $, $$: $$, reg: reg, tab: tab, screen: screen, root: root, back: back,
     modal: modal, closeModal: closeModal, coachHTML: coachHTML, checkpoint: checkpoint, elo: elo, boot: boot,
-    st: function (name) { return App.S[name]; }, engine: engine, celebrate: celebrate, quickPlay: quickPlay, playNow: playNow, playNowBtn: playNowBtn, wirePlayNow: wirePlayNow, edgeCheck: edgeCheck, setSubj: setSubj, toast: toast, qpActive: function () { return QP.active; }, hoursOf: hoursOf, HOUR_GOAL: HOUR_GOAL, activeDays: function () { return Object.keys(S.dayLog || {}).length; }, addDays: addDays, dayKey: dayKey, streak: function () { return streak(); }, totalHours: function () { var h = S.hours || {}; return Object.keys(h).reduce(function (a, k) { return a + h[k]; }, 0) / 3600000; }, X: function () { return (typeof EXTRA !== 'undefined') ? EXTRA : {}; }
+    game: game, st: function (name) { return App.S[name]; }, engine: engine, celebrate: celebrate, quickPlay: quickPlay, playNow: playNow, playNowBtn: playNowBtn, wirePlayNow: wirePlayNow, edgeCheck: edgeCheck, setSubj: setSubj, toast: toast, qpActive: function () { return QP.active; }, hoursOf: hoursOf, HOUR_GOAL: HOUR_GOAL, activeDays: function () { return Object.keys(S.dayLog || {}).length; }, addDays: addDays, dayKey: dayKey, streak: function () { return streak(); }, totalHours: function () { var h = S.hours || {}; return Object.keys(h).reduce(function (a, k) { return a + h[k]; }, 0) / 3600000; }, X: function () { return (typeof EXTRA !== 'undefined') ? EXTRA : {}; }
   };
 })();

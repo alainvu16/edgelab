@@ -88,6 +88,14 @@ var HS = (function () {
     var bust = h.bank < FLOOR; if (bust) { h.busts++; h.bank = STAKED; }
     h.log.push({ d: today(), t: t, net: net, bank: h.bank }); if (h.log.length > 60) h.log.shift(); return bust;
   }
+  // side games (blackjack.js) play from the same bankroll: a day's hands at one table share one line, and don't count in You against the House
+  function free() { var h = st(); return h.bank - (h.bet ? h.bet.stake : 0); } // what isn't already riding on today's plan
+  function stakes() { return SIZES.map(function (s) { return { name: s[0], stake: Math.max(5, Math.min(five(st().bank * s[1]), Math.floor(free() / 5) * 5)) }; }); }
+  function table(t, net) {
+    var h = st(), x = h.log[h.log.length - 1]; h.bank += net; h.peak = Math.max(h.peak, h.bank);
+    var bust = h.bank < FLOOR; if (bust) { h.busts++; h.bank = STAKED; }
+    if (x && x.t === t && x.d === today()) { x.net += net; x.bank = h.bank; } else { h.log.push({ d: today(), t: t, net: net, bank: h.bank }); if (h.log.length > 60) h.log.shift(); } return bust;
+  }
   function rank(peak) { return RANKS.filter(function (r) { return peak >= r[0]; }).pop(); }
   // decides an open bet once its item is over. Returns what to show, or '' when there's nothing to say.
   function settle() {
@@ -132,11 +140,11 @@ var HS = (function () {
       var h = st(), r = rank(h.peak), nx = RANKS.filter(function (x) { return x[0] > h.peak; })[0], w = week();
       v.innerHTML = '<div><p class="foot" style="padding:0">Bankroll</p><h1 class="hsbank">' + usd(h.bank) + '</h1><p class="mute">Known here as: ' + r[1] + '.' + (nx ? ' ' + usd(nx[0]) + ' makes you: ' + nx[1] + '.' : ' There is nothing above this.') + '</p></div>' +
         (h.log.length ? '<div class="group">' + chart(h.log) + '<div class="cell"><span class="grow">This week</span><span class="end">' + signed(net(w)) + '</span></div><div class="cell"><span class="grow">You against the House</span><span class="end">' + h.w + ' to ' + h.l + '</span></div>' + (h.busts ? '<div class="cell"><span class="grow">Times the House staked you</span><span class="end">' + h.busts + '</span></div>' : '') + '</div>' : '<div class="group"><p class="cell mute">No bets yet. The House makes an offer when you tap Start on today’s plan.</p></div>') +
-        (h.log.length ? '<div><h3 class="gh">Last bets</h3><div class="group">' + h.log.slice(-8).reverse().map(function (x) { return '<div class="cell"><span class="grow"><span class="t" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.t) + '</span></span><span class="end hsn ' + (x.net > 0 ? 'up' : 'dn') + '">' + signed(x.net) + '</span></div>'; }).join('') + '</div></div>' : '') +
+        (h.log.length ? '<div><h3 class="gh">Last bets</h3><div class="group">' + h.log.slice(-8).reverse().map(function (x) { return '<div class="cell"><span class="grow"><span class="t" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.t) + '</span></span><span class="end hsn ' + (x.net > 0 ? 'up' : x.net < 0 ? 'dn' : '') + '">' + signed(x.net) + '</span></div>'; }).join('') + '</div></div>' : '') +
         '<div><h3 class="gh">How the line works</h3><div class="group"><p class="cell"><span>It comes from your last 20 answers in that subject and sits as close to a coin flip as it can. The payout matches the odds and the House takes no cut.</span></p><p class="cell"><span>So a bet only pays over time when you know you’ll beat your average. When you don’t, pass, or keep it small.</span></p><p class="cell"><span>These stakes are for drama. On a real trade, the rule you’re learning is 1% of the account.</span></p></div><p class="foot">Play money. It can’t be bought, cashed out or turned into anything.</p></div>' +
         '<div class="group"><button class="cell" id="hstog"><span class="grow">Bets on today’s plan</span><span class="end">' + (h.off ? 'Off' : 'On') + '</span></button></div>';
       $('#hstog', v).onclick = function () { h.off = h.off ? 0 : 1; h.bet = null; App.save(); $('#hstog .end', v).textContent = h.off ? 'Off' : 'On'; };
     });
   }
-  return { st: st, on: on, canBet: canBet, offer: offer, offerHTML: offerHTML, wireOffer: wireOffer, note: note, regrade: regrade, barHTML: barHTML, settle: settle, said: said, canLast: canLast, lastCall: lastCall, lastStake: lastStake, homeText: homeText, bank: bank, usd: usd, screen: screen, line: line, chance: chance };
+  return { st: st, on: on, canBet: canBet, offer: offer, offerHTML: offerHTML, wireOffer: wireOffer, note: note, regrade: regrade, barHTML: barHTML, settle: settle, said: said, canLast: canLast, lastCall: lastCall, lastStake: lastStake, homeText: homeText, bank: bank, usd: usd, screen: screen, line: line, chance: chance, free: free, stakes: stakes, table: table };
 })();
