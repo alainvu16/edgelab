@@ -42,7 +42,7 @@
         var c = M.map(function (x) { return [Math.abs(x[2] - Math.min(3, lv * .75)) + (used[x[0]] ? 3 * used[x[0]] : 0) + Math.random() * .6, x[0]]; }).sort(function (a, b) { return a[0] - b[0]; })[0][1]; used[c] = (used[c] || 0) + 1; return { id: c, d: mathQ(c, lv) };
       },
       done: function (lv, right, rows) {
-        MM.st().lv = Math.max(1, Math.min(5, Math.round(lv))); var ok = [], no = []; rows.forEach(function (r) { var l = r.ok ? ok : no; if (l.indexOf(MNAME[r.id]) < 0) l.push(MNAME[r.id]); });
+        MM.st().lv = Math.max(1, Math.min(5, Math.round(lv))); var ok = [], no = [], O = LN.SETS.math.ORDER; rows.slice().sort(function (a, b) { return O.indexOf(a.id) - O.indexOf(b.id); }).forEach(function (r) { var l = r.ok ? ok : no; if (l.indexOf(MNAME[r.id]) < 0) l.push(MNAME[r.id]); });
         return { headline: 'Level ' + lv + ' of 5 · ' + right + ' of ' + rows.length + ' right', lines: ['<b>You already do:</b> ' + (ok.length ? ok.join(', ') : 'nothing solid yet, so it starts with the basics') + '.'].concat(no.length ? ['<b>To learn:</b> ' + no.join(', ') + '.'] : []), next: no.length ? '<b>' + no[0] + '</b>, in short daily rounds.' : 'harder numbers.' };
       }
     }

@@ -1,9 +1,9 @@
 // The checks. From the repo folder: node tests/run.js   (needs Node and Playwright; add a folder name to also save screenshots)
-// Quicker: run its three parts at the same time: node tests/run.js app, node tests/run.js games, node tests/run.js catan
+// Quicker: run its four parts at the same time: node tests/run.js app, then the same with games, catan and learn
 // Serves this folder locally, opens it at iPhone size with an old, an empty and two damaged saves, plays through a daily plan, then goes offline.
 // Never touches the live site, GitHub or real progress.
 var http = require('http'), fs = require('fs'), path = require('path'), vm = require('vm'), pw = require('playwright'), saves = require('./saves.js');
-var ROOT = path.join(__dirname, '..'), PART = (process.argv[2] || '').match(/^(app|games|catan)$/) ? process.argv.splice(2, 1)[0] : '', SHOTS = process.argv[2], pass = 0, fails = [], extra = {};
+var ROOT = path.join(__dirname, '..'), PART = (process.argv[2] || '').match(/^(app|games|catan|learn)$/) ? process.argv.splice(2, 1)[0] : '', SHOTS = process.argv[2], pass = 0, fails = [], extra = {};
 function ok(name, cond, info) { if (cond) { pass++; console.log('pass  ' + name); } else { fails.push(name); console.log('FAIL  ' + name + (info !== undefined ? '  ' + JSON.stringify(info) : '')); } }
 var TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2' };
 var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].replace('/edgelab', ''), f = path.join(ROOT, u === '/' ? 'index.html' : u); var body = extra[u]; if (!body) { if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } body = fs.readFileSync(f); } r.writeHead(200, { 'Content-Type': TYPE[path.extname(f)] || 'text/plain' }); r.end(body); });
@@ -294,6 +294,73 @@ var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].rep
   await p.evaluate(function () { App.back(); }); await p.waitForTimeout(400); await shot(p, 'ct-home'); ok('the bottom bar is back after the game', await p.evaluate(function () { return !document.body.classList.contains('full') && document.querySelector('#tabs').getBoundingClientRect().height > 0; }));
   ok('Catan stays off the daily plan', !(await plan(p)).some(function (i) { return i.k === 'catan'; })); ok('Catan: no errors', !p.errs.length, p.errs); await p.context().close();
   }
+  if (!PART || PART === 'learn') { // the Markets way of teaching, in chess, xiangqi, poker, math and words
+  p = await open(saves.old());
+  // every idea: asks, grades its own answer right, offers one right choice, gives a reason for each wrong one, and says nothing broken
+  for (var sk of ['chess', 'xq', 'poker', 'math', 'words']) {
+    var ideas = await p.evaluate(function (k) {
+      var s = LN.SETS[k], m = LN.st(k), bad = [], asked = 0;
+      s.ideas.forEach(function (i) { for (var j = 0; j < { words: 1, chess: 2, xq: 2 }[k] || j < 8 && !/words|chess|xq/.test(k); j++) {
+        try {
+          var qi = s.pick ? s.pick(i.id, m, false) : 'g', d = s.make(i.id, qi, 1 + j % 5, m), ch = null, t; asked++;
+          if (d.kind === 'board') d.mount(document.createElement('div'), function () {});
+          if (d.kind === 'num') { ch = MK.choicesFor(d); if (!ML.gradeNum(d, String(d.a)).ok) bad.push([i.id, 'own answer marked wrong', d.a]); }
+          else { if (d.kind === 'word' && !d.check(d.full.split(' or ')[0]).ok) bad.push([i.id, 'own answer marked wrong', d.full]); if (k !== 'words' || j === 0) ch = (typeof d.opts === 'function' ? d.opts() : d.opts).map(function (o) { return { t: o[0], ok: o[1], why: typeof o[2] === 'function' ? o[2]() : o[2] }; }); }
+          if (ch.filter(function (c) { return c.ok; }).length !== 1 || ch.length < 2 || new Set(ch.map(function (c) { return c.t; })).size !== ch.length) bad.push([i.id, 'choices', ch.map(function (c) { return c.t; })]);
+          if (ch.some(function (c) { return !c.ok && !c.why; })) bad.push([i.id, 'a wrong choice without a reason']);
+          t = [d.q, d.full, (d.steps || []).join('|'), d.show || '', JSON.stringify(ch), s.example && j === 0 ? s.example(i, { qi: qi }) : '', i.teach].join(' ## '); if (/NaN|undefined|Infinity|\[object/.test(t)) bad.push([i.id, 'broken text', t.slice(0, 200)]);
+        } catch (e) { bad.push([i.id, 'crash', e.message]); }
+      } });
+      return { bad: bad, n: s.ideas.length, asked: asked };
+    }, sk);
+    ok(sk + ': all ' + ideas.n + ' ideas ask, grade and explain (' + ideas.asked + ' questions)', !ideas.bad.length && ideas.n >= 10, ideas.bad.slice(0, 5));
+  }
+  var boards = await p.evaluate(function () { // every position, turned every way: the answer is still a legal move, and a mate is still a mate
+    var c = LN.SETS.chess.check, bad = [], n = 0; c.T.forEach(function (t) { if (t[0] !== 'danger') c.pool(t[0]).forEach(function (id) { for (var v = 0; v < (c.canTurn(c.puz(id).fen) ? 4 : 1); v++) { try { var x = c.view(id + ':' + v), g = new Chess(x.fen); n++; x.sol.forEach(function (s) { if (!g.move(s)) throw new Error('illegal ' + s); }); if (/#$/.test(x.sol[x.sol.length - 1]) && !g.in_checkmate()) throw new Error('not mate'); } catch (e) { bad.push([id, v, e.message]); } } }); });
+    var x = LN.SETS.xq.check, P = x.pools(), nx = 0; Object.keys(P).forEach(function (k) { if (k !== 'danger' && k !== 'none') P[k].forEach(function (id) { for (var v = 0; v < 4; v++) { var z = x.view(id + ':' + v); nx++; var s = z.s || { b: z.b, turn: z.turn }; if (z.sol && !XQE.legal(XQE.clone(s.b ? s : z)).some(function (m) { return m.f === z.sol[0].f && m.t === z.sol[0].t; })) bad.push(['xq', id, v]); } }); });
+    return { bad: bad, n: n, nx: nx, mined: CHESS_POS.length }; });
+  ok('every position is legal turned all ways (' + boards.n + ' chess, ' + boards.nx + ' xiangqi)', !boards.bad.length && boards.n > 400, boards.bad.slice(0, 5));
+  ok('the new chess positions are all there: ' + boards.mined, boards.mined >= 80, boards.mined);
+
+  // through the screen: miss it, read why, see it again in a few questions, and tomorrow
+  await p.evaluate(function () { Object.keys(LN.SETS).forEach(function (k) { var s = LN.SETS[k], mk = s.make; s.make = function () { return window.__d = mk.apply(s, arguments); }; }); }); // keep the question on screen in reach
+  var only = function (a) { var k = a[0], m = LN.st(k), t = ML.dayNo(); m.ideas = {}; m.ideas[a[1]] = { s: 1, due: t, last: t - 3, first: t - 9, n: 2, bad: 0 }; m.redo = []; m.newN = 99; App.tab('home'); LN.learn(k); };
+  var read = function (k) { var q = function (s) { return document.querySelector('#main ' + s); }, m = App.S.learn[k]; return { fb: (q('#fb') || {}).textContent || '', cls: (q('#fb') || {}).innerHTML || '', ideas: m.ideas, redo: m.redo.length, t: ML.dayNo(), correct: m.correct, answered: m.answered, ch: document.querySelectorAll('#main #aw [data-k]').length }; };
+  await p.evaluate(only, ['poker', 'price']); await shot(p, 'ln-poker-q'); await p.fill('#ans', '77'); await p.click('#chk'); await shot(p, 'ln-poker-miss');
+  var r1 = await p.evaluate(read, 'poker'); ok('a typed miss names the mistake, comes back this session and tomorrow', /You said 77/.test(r1.fb) && /pot/.test(r1.fb) && r1.ideas.price.due === r1.t + 1 && r1.redo === 1, r1);
+  await p.waitForTimeout(420); await p.click('#nq'); var again = false; for (i = 0; i < 6 && !again; i++) { await p.evaluate(function () { var g = document.querySelector('#main #gotb'); if (g) g.click(); }); again = await p.evaluate(function () { return /Second try/i.test(document.querySelector('#main .eyebrow').textContent); }); if (!again) { await p.waitForTimeout(420); await p.click('#stuck'); if (i === 0) await shot(p, 'ln-poker-stuck'); await p.click('#aw [data-k="0"]'); await p.waitForTimeout(420); await p.click('#nq'); } }
+  ok('the missed idea is asked again within a few questions', again);
+  await p.evaluate(only, ['math', 'tip']); await p.click('#stuck');
+  r1 = await p.evaluate(function () { var m = App.S.learn.math, c0 = m.correct, t = ML.dayNo(), d = window.__d; document.querySelectorAll('#main #aw [data-k]').forEach(function (b) { if (ML.gradeNum(d, b.textContent.replace(/[^0-9.]/g, '')).ok && m.correct === c0) b.click(); }); return { c: m.correct - c0, r: m.ideas.tip, t: t }; });
+  ok('right from the choices counts half and repeats the same wait', r1 && r1.c === .5 && r1.r.s === 1 && r1.r.due === r1.t + 3, r1);
+
+  // chess on the board: a wrong move is explained, the right one counts
+  var chessMove = async function (right) { var mv = await p.evaluate(function (right) {
+      var m = LN.st('chess'), t = ML.dayNo(); m.ideas = {}; m.ideas[right ? 'up' : 'free'] = { s: 1, due: t, last: t - 3, first: t - 9, n: 2, bad: 0 }; m.redo = []; m.newN = 99; App.tab('home'); LN.learn('chess'); var z = window.__d.puzzle, g = new Chess(z.fen), sol = g.move(z.sol[0]); g.undo();
+      if (right) return [sol.from, sol.to]; var rs = ENG.rootScoresTimed(new Chess(z.fen), 2, 500).sort(function (a, b) { return a.score - b.score; }).filter(function (r) { return !/[+=]/.test(r.move.san); })[0].move; return [rs.from, rs.to];
+    }, right); if (!right) await shot(p, 'ln-chess-q'); await p.click('#main [data-sq="' + mv[0] + '"]'); await p.click('#main [data-sq="' + mv[1] + '"]'); await p.waitForSelector('#nq'); return p.evaluate(read, 'chess'); };
+  r1 = await chessMove(false); await shot(p, 'ln-chess-miss'); ok('a wrong chess move says what it lets them do, then the right move', /You played .+; it’s /.test(r1.fb) && /How it works/i.test(r1.fb) && r1.ideas.free.due === r1.t + 1 && r1.ideas.free.s === 0, r1);
+  r1 = await chessMove(true); await shot(p, 'ln-chess-right'); ok('the right chess move moves the idea on to 7 days', r1.ideas.up.s === 2 && r1.ideas.up.due === r1.t + 7, r1.ideas);
+  await p.evaluate(only, ['chess', 'forkn']); await p.click('#stuck'); await shot(p, 'ln-chess-stuck'); await p.evaluate(only, ['xq', 'mateR']); await p.click('#stuck'); ok('xiangqi gives choices when stuck', (await p.evaluate(read, 'xq')).ch >= 2); await p.click('#aw [data-k="1"]'); await shot(p, 'ln-xq');
+  await p.evaluate(function () { var w = LN.SETS.words.ORDER[5]; return w; }).then(function (w) { return p.evaluate(only, ['words', w]); }); await shot(p, 'ln-words-q'); await p.fill('#ans', 'a kind of soup'); await p.click('#chk'); if (!await p.evaluate(function () { return !!document.querySelector('#nq'); })) await p.click('#chk'); await shot(p, 'ln-words-miss'); ok('a wrong word gets the meaning back', (await p.evaluate(read, 'words')).fb.length > 40);
+
+  // the first tests for words and math, on the screen
+  for (var bk of ['math', 'words']) {
+    await p.evaluate(function (k) { App.tab('home'); App.baseline(k); }, bk); await shot(p, 'ln-' + bk + '-test'); await p.click('#blgo'); var bn = 0; while (bn < 30 && await p.evaluate(function () { return !!document.querySelector('#main #stuck'); })) { bn++; await p.waitForTimeout(60); await p.click('#main #stuck'); await p.waitForTimeout(420); await p.click('#main #nq'); }
+    await shot(p, 'ln-' + bk + '-report'); var bl = await p.evaluate(function (k) { return { n: App.baselines(k).length, aim: LN.st(k).aim, txt: document.querySelector('#main').textContent }; }, bk); ok(bk + ' first test: ' + bn + ' questions, saved, sets the level', bl.n === 1 && bl.aim >= 1 && bl.aim <= 2 && bn >= 10 && !/NaN|undefined/.test(bl.txt), [bl.n, bl.aim, bn]);
+  }
+  await p.evaluate(function () { App.tab('home'); LN.screen('chess'); }); await shot(p, 'ln-remember'); ok('What you remember opens, with the first test on it', await p.evaluate(function () { return /Then and now/.test(document.querySelector('#main').textContent); }));
+
+  // the plan uses it, bets stay off chess
+  var pl = await p.evaluate(function () { var kinds = {}; for (var d = 0; d < 10; d++) { App.S.pace.plan = null; ['chess', 'poker', 'xq'].forEach(function (k) { var m = LN.st(k); m.newN = 0; }); App.S.lastPlan = 0; PC.plan().items.forEach(function (i) { kinds[i.k + '/' + i.kind] = 1; }); } return Object.keys(kinds); });
+  ok('the daily plan holds reviews or new ideas outside Markets, or a path step', pl.some(function (x) { return !/^mkt/.test(x); }), pl); ok('Learn: no errors', !p.errs.length, p.errs); await p.context().close();
+
+  for (var nm of ['old', 'empty', 'cut', 'parts']) { // saves from before this existed, and broken ones
+    p = await open(saves[nm]); var o1 = await p.evaluate(function () { var out = [], was = JSON.stringify([App.S.chess.solved, App.S.poker.right]);
+      [undefined, null, 5, 'x', [], { chess: 7 }, { chess: { ideas: 'x', redo: 4, topic: 3, answered: 'a', aim: 'z' }, words: { ideas: { nope: { s: 9 } } }, math: { ideas: { tip: null, mul: { s: 'q', due: 'x' } }, redo: [null, 3] } }].forEach(function (l, i) { App.S.learn = l; Object.keys(LN.SETS).forEach(function (k) { try { App.tab('home'); LN.learn(k); if (!document.querySelector('#main #gotb,#main #stuck')) out.push([i, k, 'blank']); LN.screen(k); if (/NaN|undefined/.test(document.querySelector('#main').textContent)) out.push([i, k, 'junk']); } catch (e) { out.push([i, k, e.message]); } }); });
+      if (JSON.stringify([App.S.chess.solved, App.S.poker.right]) !== was) out.push('old progress changed'); return out; });
+    ok('a ' + { old: 'weeks-old', empty: 'brand-new', cut: 'cut-off', parts: 'half-broken' }[nm] + ' save: every subject opens, damaged reviews repaired', !o1.length && !p.errs.length, [o1.slice(0, 6), p.errs]); await p.context().close(); }
+  }
   if (!PART || PART === 'app') {
   // ---- next day: a fresh plan, and the promised new idea is the one asked
   p = await open((function () { var s = saves.old(); s.pace = { k: {}, days: {}, goal: 0, plan: { d: '2020-01-01', items: [{ k: 'mkt', kind: 'new', label: 'x', why: 'y', n: 3 }] } }; return s; })());
@@ -306,6 +373,7 @@ var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].rep
   var t0 = Date.now(); await p.reload(); await p.waitForSelector('#go'); var ms = Date.now() - t0; await p.waitForTimeout(250); ok('the logo leaves as soon as Home is ready', await p.evaluate(function () { return !document.getElementById('splash'); })); ok('opens with no internet (' + ms + ' ms)', ms < 3000, ms);
   await p.click('#go'); await p.waitForTimeout(500); await pass_(p); await answer(); ok('works with no internet, no errors', !p.errs.length && (await plan(p))[0].n === 1, p.errs);
   ok('spelling opens with no internet', await p.evaluate(function () { SP.round(); return !!document.querySelector('#spin'); }) && !p.errs.length, p.errs);
+  ok('every subject teaches with no internet', await p.evaluate(function () { return Object.keys(LN.SETS).every(function (k) { App.tab('home'); LN.learn(k); return !!document.querySelector('#main #gotb,#main #stuck'); }); }) && !p.errs.length, p.errs);
   ok('games open with no internet', await p.evaluate(async function () { App.tab('games'); BJ.screen(); document.querySelector('#gpprac').click(); var bj = !!document.querySelector('[data-do=H]'); CA.play(); return bj && !!document.querySelector('.ctb'); }) && !p.errs.length, p.errs);
   }
   await browser.close(); server.close();

@@ -202,6 +202,7 @@ var CZ = (function () {
   }
   function listNames(arr, opp) {
     var names = arr.map(function (a) { return a.t === 'k' ? opp + ' king' : opp + ' ' + N[a.t]; });
+    if (names.length === 2 && names[0] === names[1]) return 'two of ' + names[0] + 's';
     return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0];
   }
   // what a move does, in plain words. own/opp = "your"/"their" from the mover's point of view

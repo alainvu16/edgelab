@@ -29,5 +29,5 @@ sw.js          the offline copy
 RULES FOR CHANGES
 - Never reorder or delete bank questions: saved progress uses their positions. Add new ones at the end.
 - When an app file changes, raise ?v= in index.html and V in sw.js to the same number.
-- Run the checks first: node tests/run.js (needs Node and Playwright; add app, games or catan for one part). They use made-up saves in tests/saves.js.
+- Run the checks first: node tests/run.js (needs Node and Playwright; add app, games, catan or learn for one part). They use made-up saves in tests/saves.js.
 - This repo is public: no tokens, no real progress.

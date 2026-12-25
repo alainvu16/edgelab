@@ -99,6 +99,7 @@
     var sol = new Chess(fen).move(p.sol[step]), out = [], mate = /#$/.test(p.sol[p.sol.length - 1]), g = new Chess(fen); g.move(m.san);
     var later = p.sol.slice(step + 1).some(function (s, i) { return i % 2 && s.replace(/[+#x]/g, '') === m.san.replace(/[+#x]/g, ''); });
     if (later) out.push('Right idea, wrong order: that move comes next, after <b>' + esc(sol.san) + '</b> has prepared it.');
+    else if (sol.from === m.from && sol.to === m.to) out.push('Right move, wrong new piece: take the ' + N[sol.promotion] + '.');
     else if (sol.from === m.from) out.push('Right piece, wrong square.');
     else if (sol.to === m.to) out.push('Right square, wrong piece.');
     var row = rs.filter(function (r) { return r.move.san === m.san; })[0], s = row ? row.score : 0, top = rs[0].score, t = CZ.threat(g.fen()), theirs = g.moves({ verbose: true }).filter(function (x) { return /#/.test(x.san); })[0];
@@ -146,7 +147,7 @@
     };
     d.opts = function () { // stuck: the right move and up to three that look tempting but lose out
       var fen = g.fen(), rs = ENG.rootScoresTimed(new Chess(fen), 2, 500), ms = g.moves({ verbose: true }), sol = ms.filter(function (m) { return m.san === p.sol[step]; })[0], sc = {}; rs.forEach(function (r) { sc[r.move.san] = r.score; }); d.full = p.sol[step];
-      var bad = ms.filter(function (m) { return m.san !== sol.san && !/#/.test(m.san) && (!m.promotion || m.promotion === 'q') && (mate || sc[sol.san] - sc[m.san] >= 150); }).map(function (m) { return [(m.captured ? 2 : 0) + (/\+/.test(m.san) ? 2 : 0) + (m.from === sol.from ? 1 : 0) + Math.random(), m]; }).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 3);
+      var bad = ms.filter(function (m) { return m.san !== sol.san && !/#/.test(m.san) && (mate || sc[sol.san] - sc[m.san] >= 150); }).map(function (m) { return [(m.captured ? 2 : 0) + (/\+/.test(m.san) ? 2 : 0) + (m.from === sol.from ? 1 : 0) - (/[nbr]/.test(m.promotion) ? 5 : 0) + Math.random(), m]; }).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 3);
       return [[said(sol), true]].concat(bad.map(function (x) { return [said(x[1]), false, function () { return whyWrong(p, step, fen, x[1], rs); }]; }));
     };
     return d;
@@ -193,5 +194,5 @@
     // puzzles solved before this existed: those ideas start as known, a few to check each day
     old: function (today) { var c = CZ.st(), k = 0; return T.map(function (t) { var n = BY[t[0]].filter(function (id) { return c.solved[id]; }).length; return n >= 2 ? { id: t[0], s: n >= 5 ? 1 : 0, due: today + Math.floor(k++ / 4), last: null } : null; }).filter(Boolean); }
   });
-  LN.SETS.chess.check = { puz: puz, pool: pool, view: view, T: T, whyWrong: whyWrong, asGood: asGood }; // for tests/
+  LN.SETS.chess.check = { puz: puz, pool: pool, view: view, canTurn: canTurn, T: T, whyWrong: whyWrong, asGood: asGood }; // for tests/
 })();
