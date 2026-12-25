@@ -44,7 +44,7 @@ var GP = (function () {
         if (!x && n < 10) x = o.spot(q[n], aim());
         if (!x) {
           v.innerHTML = '<div class="hsline"><span class="v">' + String(got) + ' of 10</span><span class="k">' + (missed.length ? 'Back tomorrow: ' + missed.map(function (k) { return IDEAS[k][0].toLowerCase(); }).join('; ') + '.' : 'Nothing missed. The next review is spaced further out.') + '</span></div><button class="btn primary big" id="gpplay">' + o.playText + '</button><button class="btn big" id="gpmore">10 more</button>';
-          $('#gpplay', v).onclick = function () { o.play(true); }; $('#gpmore', v).onclick = function () { practice(true); }; if (got >= 8) App.celebrate('win'); return;
+          $('#gpplay', v).onclick = function () { o.play(true); }; $('#gpmore', v).onclick = function () { App.checkpoint(function () { practice(true); }); }; if (got >= 8) App.celebrate('win'); return;
         }
         v.innerHTML = '<div class="hcap" style="padding:0"><span>' + (n + 1) + ' of 10</span><span>' + String(got) + ' right</span></div><div class="gpq' + (said ? ' done' : '') + '">' + x.show() + '</div>' + (said ? said + '<button class="btn primary big" id="gpnext">Next</button>' : '<div class="gpq"></div>');
         if (said) { $('#gpnext', v).onclick = function () { said = null; x = null; n++; draw(v); $('#main').scrollTop = 0; }; if (x.after) x.after(v); return; }
@@ -55,6 +55,8 @@ var GP = (function () {
         });
       }, { replace: replace, full: true });
     }
+    // fold: under a board or a table of cards the reason comes first and the rule folds away, so it all fits
+    function explain(id, credit, title, body, fold) { return verdict(credit === 1 ? 'ok' : credit ? 'half' : 'no', title, '<p>' + body + '</p>' + (fold ? '<details class="ctmore"><summary>The rule behind it</summary>' + rule(id) + life(id) + '</details>' : rule(id) + life(id))); }
     function when(r) { var d = r.due - ML.dayNo(); return d <= 0 ? 'Due' : d === 1 ? 'Tomorrow' : 'In ' + d + ' days'; }
     function row(k, v) { return '<div class="cell"><span class="grow">' + k + '</span><span class="end">' + v + '</span></div>'; }
     function screen() { // the game's front page: one thing to do first, how you're doing, and what it teaches
@@ -63,18 +65,41 @@ var GP = (function () {
         v.innerHTML = (first ? '<p class="mute">' + o.intro + '</p>' : '<div class="group">' + row('Right choices, last ' + b.win.length, r === null ? 'None yet' : pc(r)) + o.rows(b, row) + '</div>') +
           '<button class="btn primary big" id="' + (lead ? 'gpplay' : 'gpprac') + '">' + (open ? o.openText : lead ? o.playText : prac) + '</button><button class="btn big" id="' + (lead ? 'gpprac' : 'gpplay') + '">' + (lead ? prac : open ? o.openText : o.playText) + '</button>' +
           '<div><h3 class="gh">What it teaches</h3><div class="group">' + ORDER.map(function (k) { var x = b.sp[k]; return x ? '<button class="cell" data-idea="' + k + '"><span class="grow"><span class="t">' + IDEAS[k][0] + '</span></span><span class="end">' + when(x) + '</span></button>' : '<div class="cell"><span class="grow mute">' + IDEAS[k][0] + '</span><span class="end">New</span></div>'; }).join('') + '</div><p class="foot">Reviews come back after 1, 3, 7, 16 and 35 days. Tap one you’ve met for the rule.</p></div>' +
-          '<div class="group"><button class="cell" id="gprules"><span class="grow">How it’s played</span></button></div>' + (o.foot ? '<p class="foot">' + o.foot + '</p>' : '');
-        $('#gpprac', v).onclick = function () { practice(); }; $('#gpplay', v).onclick = function () { o.play(); };
+          (o.extra ? o.extra.html() : '') + '<div class="group"><button class="cell" id="gprules"><span class="grow">How it’s played</span></button></div>' + (o.foot ? '<p class="foot">' + o.foot + '</p>' : '');
+        if (o.extra) o.extra.wire(v); $('#gpprac', v).onclick = function () { practice(); }; $('#gpplay', v).onclick = function () { o.play(); };
         $('#gprules', v).onclick = function () { sheet('How it’s played', '<ul class="steps">' + o.rules.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>'); };
         $$('[data-idea]', v).forEach(function (e) { e.onclick = function () { var I = IDEAS[e.dataset.idea]; sheet(I[0], '<p>' + I[1] + '</p>' + life(e.dataset.idea)); }; });
       });
     }
     function sub() { var n = due().length; return o.open && o.open() ? o.waiting : n ? n + (n === 1 ? ' idea' : ' ideas') + ' to review' : o.tag; }
     App.game({ k: o.icon, group: o.group, name: o.name, text: sub, go: screen });
-    return { st: st, rate: rate, aim: aim, grade: grade, due: due, queue: queue, practice: practice, screen: screen, sub: sub, rule: rule, life: life, ORDER: ORDER };
+    return { st: st, rate: rate, aim: aim, grade: grade, due: due, queue: queue, practice: practice, screen: screen, sub: sub, rule: rule, life: life, verdict: explain, ORDER: ORDER };
   }
   function sheet(title, html) { var s = App.modal('<div class="grab"></div><h2>' + title + '</h2>' + html + '<button class="btn primary big" id="gpok">Got it</button>', true); $('#gpok', s).onclick = App.closeModal; return s; }
+  // four numbers that all look right: real slips first, then close ones, with the answer as often lowest or highest as in the middle
+  function near(a, wrong, tol, unit) {
+    var dec = Math.round(a) !== a, gap = Math.max(tol + (dec ? .1 : 1), dec ? .2 : 1, Math.abs(a) * .11), top = unit === '%' ? 100 : 1e9, k = Math.floor(Math.random() * 4), o = [a], side = [0, 0], want = [k, 3 - k];
+    function tidy(x) { return dec ? Math.round(x * 10) / 10 : Math.round(x); }
+    function add(x) { var h = x > a ? 1 : 0; if (o.length > 3 || x < 0 || x > top || side[h] >= want[h] || !o.every(function (y) { return Math.abs(x - y) > (y === a ? tol : tol / 2) + 1e-6; })) return; o.push(x); side[h]++; }
+    wrong.forEach(function (w) { var x = tidy(w[0]); if (x > a / 2.3 && x < a * 2.3 + 2) add(x); }); // a slip that is miles off would give itself away
+    for (var turn = 0; turn < 2 && o.length < 4; turn++) { for (var i = 1; i < 14 && o.length < 4; i++) { add(tidy(a - gap * (i + Math.random() * .6))); add(tidy(a + gap * (i + Math.random() * .6))); } want = [3, 3]; } // no room below: go above
+    return o;
+  }
+  // two ways to ask that any game can use. verdict(id, credit, title, body) turns an answer into what the coach says
+  function asks(verdict) {
+    // type a number. wrong: [[answer, what you did]] for the usual slips
+    function num(id, q, a, unit, tol, steps, wrong, top) {
+      return { id: id, show: function () { return (top || '') + '<h2 class="ctq">' + q + '</h2>'; }, ask: function (v, done) {
+        var d = $$('.gpq', v)[1]; d.innerHTML = '<div class="ctnum"><input id="ctn" data-ans type="text" inputmode="decimal" autocomplete="off" placeholder="Your number"><button class="btn primary big" id="cto">Check</button></div><button class="btn ghost sm" id="ctstuck">I’m stuck: show choices (half credit)</button>'; var half = false;
+        function check(x) { var n = parseFloat(String(x).replace(/[^\d.]/g, '')); if (!isFinite(n)) return App.toast('Type a number'); if ($('#ctn', v)) $('#ctn', v).blur(); /* close the keyboard before the box goes away */ if (unit === '%' && n > 0 && n < 1 && a > 1) n *= 100; var ok = Math.abs(n - a) <= tol, slip = wrong.filter(function (w) { return Math.abs(w[0] - n) <= Math.max(.01, tol / 2); })[0], c = ok ? (half ? .5 : 1) : 0; done(c, verdict(id, c, ok ? (half ? 'Right, for half credit' : 'Right') + ': ' + a + unit : 'It’s ' + a + unit + ', not ' + n + unit, (ok ? '' : slip ? slip[1] + ' ' : '') + steps)); }
+        $('#cto', v).onclick = function () { check($('#ctn', v).value); }; $('#ctn', v).onkeydown = function (e) { if (e.key === 'Enter') check(this.value); };
+        $('#ctstuck', v).onclick = function () { half = true; var o = near(a, wrong, tol, unit); d.innerHTML = '<div class="bjbtns">' + o.sort(function (x, y) { return x - y; }).map(function (x) { return '<button class="btn" data-n="' + x + '">' + x + unit + '</button>'; }).join('') + '</div>'; $$('[data-n]', d).forEach(function (b) { b.onclick = function () { check(b.dataset.n); }; }); };
+      } };
+    }
+    function pick(id, q, body, opts, judge) { return { id: id, show: function () { return '<h2 class="ctq">' + q + '</h2>' + body; }, ask: function (v, done) { var d = $$('.gpq', v)[1]; d.innerHTML = '<div class="ctopts">' + opts.map(function (o, i) { return '<button class="btn" data-n="' + i + '">' + cap(o) + '</button>'; }).join('') + '</div>'; $$('[data-n]', d).forEach(function (b) { b.onclick = function () { var r = judge(+b.dataset.n); done(r[0], verdict(id, r[0], r[1], r[2])); }; }); } }; }
+    return { num: num, pick: pick };
+  }
   // what the coach says after an answer. kind: 'ok', 'half' or 'no'
   function verdict(kind, title, body) { return '<div class="panel"><h3 class="' + (kind === 'no' ? 'bjno' : 'bjok') + '">' + title + '</h3>' + body + '</div>'; }
-  return { make: make, isObj: isObj, int: int, nums: nums, pc: pc, cap: cap, sheet: sheet, verdict: verdict };
+  return { make: make, isObj: isObj, int: int, nums: nums, pc: pc, cap: cap, sheet: sheet, verdict: verdict, asks: asks, near: near };
 })();
