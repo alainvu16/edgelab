@@ -1053,7 +1053,7 @@ var App = (function () {
       };
     });
   }
-  var TILE = { mkt: 'mkt', chess: 'chess', poker: 'poker', xq: 'xq', words: 'words', spell: 'spell', math: 'math', quotes: 'quote', street: 'street', think: 'think', books: 'books', pace: 'pace', house: 'house', cards: 'cards', catan: 'catan', cloud: 'cloud', path: 'path', edge: 'edge' };
+  var TILE = { mkt: 'mkt', chess: 'chess', poker: 'poker', xq: 'xq', words: 'words', spell: 'spell', math: 'math', quotes: 'quote', street: 'street', think: 'think', books: 'books', pace: 'pace', house: 'house', cards: 'cards', catan: 'catan', spade: 'spade', heart: 'heart', crown: 'crown', cloud: 'cloud', path: 'path', edge: 'edge' };
   function tile(k) { return '<span class="tile t-' + k + '" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19"><use href="#i-' + (TILE[k] || 'mkt') + '"/></svg></span>'; }
   function cell(id, k, t, s, end) { return '<button class="cell" ' + id + '>' + tile(k) + '<span class="grow"><span class="t">' + t + '</span>' + (s ? '<span class="s">' + s + '</span>' : '') + '</span>' + (end ? '<span class="end">' + end + '</span>' : '') + CHEV + '</button>'; }
   var CHEV = '<svg class="chev" viewBox="0 0 8 13" width="8" height="13" aria-hidden="true"><path d="M1.5 1.5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -1226,6 +1226,12 @@ var App = (function () {
     // the keyboard is up: hide the tab bar, like an app does
     document.addEventListener('focusin', function (e) { if (/^(TEXTAREA|INPUT)$/.test(e.target.tagName) && !/^(checkbox|radio|file|range)$/.test(e.target.type)) document.body.classList.add('typing'); });
     document.addEventListener('focusout', function () { document.body.classList.remove('typing'); });
+    // answer boxes (data-ans): on an iPhone, a box that disappears while its keyboard is open can leave its text in the next one. A new box holding exactly the last answer, before any key was pressed in it, is that leftover: empty it
+    var lastBox = null, lastText = '';
+    function leftover(b) { if (b.hasAttribute && b.hasAttribute('data-ans') && !b.keyed && b !== lastBox && b.value && b.value === lastText) b.value = ''; }
+    document.addEventListener('focusin', function (e) { [0, 60, 300].forEach(function (ms) { setTimeout(function () { leftover(e.target); }, ms); }); });
+    document.addEventListener('keydown', function (e) { var b = e.target; if (b.hasAttribute && b.hasAttribute('data-ans')) { leftover(b); b.keyed = true; } }, true);
+    document.addEventListener('input', function (e) { var b = e.target; if (!b.hasAttribute || !b.hasAttribute('data-ans')) return; leftover(b); if (b.value) { lastBox = b; lastText = b.value; } }, true);
     document.addEventListener('touchstart', function () {}, { passive: true }); // lets buttons show their pressed state on iPhone
     swipeBack();
     var h = (location.hash || '').slice(1);

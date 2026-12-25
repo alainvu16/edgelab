@@ -206,7 +206,7 @@ var BJ = (function () {
       v.innerHTML = (res ? '<div class="hsres ' + (res.units > 0 ? 'up' : res.units < 0 ? 'dn' : '') + '" style="padding:0"><span class="v">' + (h.bet ? (res.net > 0 ? '+' : '') + HS.usd(res.net) : res.units > 0 ? 'You win' : res.units < 0 ? 'Dealer wins' : 'Push') + '</span>' + (h.bet ? '<span class="k">Bankroll ' + HS.bank() + '</span>' : '') + '<p>' + esc(res.say) + '</p></div>' : '') +
         tableHTML(h.d, on, h.p, on ? h.i : -1, function (x, i) { return h.bet ? ' <span class="betchip">' + HS.usd(h.bet * x.x) + '</span>' : res && h.p.length > 1 ? ' <span class="betchip">' + (res.r[i] > 0 ? 'won' : res.r[i] < 0 ? 'lost' : 'push') + '</span>' : ''; }) +
         (on ? btnsHTML(can) + (note ? verdictHTML(note) : '') : (h.bad.length ? h.bad.map(function (j) { return j.full ? verdictHTML(j.full) : ''; }).join('') : '') + '<button class="btn primary big" id="bjagain">Deal again' + (st().bet && HS.on() ? ', ' + HS.usd(HS.stakes()[st().bet - 1].stake) : '') + '</button><button class="btn ghost" id="bjbet">Change the bet</button>');
-      if (res) { $('#bjagain', v).onclick = function () { start(st().bet); }; $('#bjbet', v).onclick = function () { h = null; draw(v); }; return; }
+      if (res) { $('#bjagain', v).onclick = function () { App.checkpoint(function () { start(st().bet); }); }; $('#bjbet', v).onclick = function () { h = null; draw(v); }; return; }
       wire(v, h.p[h.i].c, val(h.d[0]), can, function (did, stuck) {
         note = judge(h.p[h.i].c, val(h.d[0]), can, did, stuck); if (note.id || !note.right) h.n++; if (!note.right) h.bad.push({ cost: Math.round(note.cost * 1e4) / 1e4, full: note });
         act(h, did); after(); draw(v); if (res) $('#main').scrollTop = 0;
