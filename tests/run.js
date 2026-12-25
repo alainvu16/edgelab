@@ -1,9 +1,9 @@
 // The checks. From the repo folder: node tests/run.js   (needs Node and Playwright; add a folder name to also save screenshots)
-// Quicker: run its two halves at the same time, node tests/run.js app  and  node tests/run.js games
+// Quicker: run its three parts at the same time: node tests/run.js app, node tests/run.js games, node tests/run.js catan
 // Serves this folder locally, opens it at iPhone size with an old, an empty and two damaged saves, plays through a daily plan, then goes offline.
 // Never touches the live site, GitHub or real progress.
 var http = require('http'), fs = require('fs'), path = require('path'), vm = require('vm'), pw = require('playwright'), saves = require('./saves.js');
-var ROOT = path.join(__dirname, '..'), PART = (process.argv[2] || '').match(/^(app|games)$/) ? process.argv.splice(2, 1)[0] : '', SHOTS = process.argv[2], pass = 0, fails = [], extra = {};
+var ROOT = path.join(__dirname, '..'), PART = (process.argv[2] || '').match(/^(app|games|catan)$/) ? process.argv.splice(2, 1)[0] : '', SHOTS = process.argv[2], pass = 0, fails = [], extra = {};
 function ok(name, cond, info) { if (cond) { pass++; console.log('pass  ' + name); } else { fails.push(name); console.log('FAIL  ' + name + (info !== undefined ? '  ' + JSON.stringify(info) : '')); } }
 var TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2' };
 var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].replace('/edgelab', ''), f = path.join(ROOT, u === '/' ? 'index.html' : u); var body = extra[u]; if (!body) { if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } body = fs.readFileSync(f); } r.writeHead(200, { 'Content-Type': TYPE[path.extname(f)] || 'text/plain' }); r.end(body); });
@@ -30,7 +30,7 @@ var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].rep
   var plan = function (p) { return p.evaluate(function () { return PC.plan().items.filter(function (i) { return !i.skip; }).map(function (i) { return { k: i.k, kind: i.kind, label: i.label, target: i.target, mins: i.mins, n: i.n, done: !!PC.isDone(i) }; }); }); };
   async function answer(right) { await p.waitForTimeout(410); /* the app ignores two answers within 0.4 s */ return p.evaluate(function (right) { ['#gotc', '#gotb'].forEach(function (s) { var g = document.querySelector('#main ' + s); if (g) g.click(); }); var st = document.querySelector('#stuck'); if (st) st.click(); var o = document.querySelectorAll('#aw [data-k]'); if (!o.length) return 'none'; o[0].click(); var f = document.querySelector('#flip'); document.querySelector('#nq').click(); return 'ok'; }, right); }
 
-  if (PART !== 'games') { // the app itself
+  if (!PART || PART === 'app') { // the app itself
   // ---- question bank: progress uses positions, so the order must never change
   var p = await open(null), bank = await p.evaluate(function () { return MK.Q.map(function (q) { return q[2]; }); }), bf = __dirname + '/bank-order.json';
   if (!fs.existsSync(bf)) fs.writeFileSync(bf, JSON.stringify(bank, null, 0));
@@ -142,7 +142,7 @@ var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].rep
   ok('The House: no errors', !p.errs.length, p.errs); await p.context().close();
 
   }
-  if (PART !== 'app') { // the games
+  if (!PART || PART === 'games') { // the games
   // ---- Games page and blackjack
   p = await open(saves.old());
   // the published chart for 4 to 8 decks (Wikipedia, "Blackjack", with its changes for a dealer who stands on soft 17). Dealer 2 to 10, then ace
@@ -175,21 +175,80 @@ var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].rep
   await p.click('#ghouse'); await p.waitForTimeout(450); ok('The House opens from Games', !!(await p.$('.hsbank'))); await p.click('#bk'); await p.waitForTimeout(450);
   for (var wg of ['vocab', 'words', 'wisdom', 'library', 'books']) { await p.evaluate(function () { App.tab('words'); }); await p.click('.group [data-game=' + wg + ']'); await p.waitForTimeout(450); ok('Words tab opens ' + wg, await p.evaluate(function () { return !!document.querySelector('#bk') && document.querySelector('#view').children.length > 0 && !document.querySelector('#view h1.wt'); })); }
   await p.evaluate(function () { App.tab('games'); }); await p.waitForTimeout(100);
-  await p.click('[data-g]:has-text("Blackjack")'); await p.waitForTimeout(450); await shot(p, 'bj-new'); await p.click('#bjrules'); await p.waitForTimeout(400); await shot(p, 'bj-rules'); await p.click('#bjrk'); await p.waitForTimeout(400); await p.click('#bjprac'); await p.waitForTimeout(450); await shot(p, 'bj-spot');
+  await p.click('[data-g]:has-text("Blackjack")'); await p.waitForTimeout(450); await shot(p, 'bj-new'); await p.click('#gprules'); await p.waitForTimeout(400); await shot(p, 'bj-rules'); await p.click('#gpok'); await p.waitForTimeout(400); await p.click('#gpprac'); await p.waitForTimeout(450); await shot(p, 'bj-spot');
   async function pickMove(right) { await p.evaluate(function (right) { var bs = Array.from(document.querySelectorAll('[data-do]')), st = document.querySelector('#bjstuck'); st.click(); var best = document.querySelector('.bjodds div span').textContent; (bs.filter(function (b) { return (b.textContent === best) === right; })[0] || bs[0]).click(); }, right); }
-  await p.click('#bjstuck'); await shot(p, 'bj-stuck'); await p.evaluate(function () { App.back(); }); await p.waitForTimeout(400); await p.click('#bjprac'); await p.waitForTimeout(400);
+  await p.click('#bjstuck'); await shot(p, 'bj-stuck'); await p.evaluate(function () { App.back(); }); await p.waitForTimeout(400); await p.click('#gpprac'); await p.waitForTimeout(400);
   await pickMove(false); await shot(p, 'bj-wrong'); ok('a wrong choice is priced and explained', /was better, by about \$\d+ per \$100/.test(await p.innerText('.bjno')) && await p.evaluate(function () { return document.querySelectorAll('.bjlife').length === 1; }));
-  await p.click('#bjnext'); for (i = 0; i < 9; i++) { await pickMove(true); if (i === 1) await shot(p, 'bj-right'); await p.click('#bjnext'); } await shot(p, 'bj-round'); ok('10 spots, then a result with what comes back', /4[.]5 of 10/.test(await p.innerText('#view')) && /Back tomorrow/.test(await p.innerText('#view')), await p.innerText('#view'));
-  await p.click('#bjplay'); await p.waitForTimeout(400); await shot(p, 'bj-bet'); await p.click('[data-stake="1"]');
+  await p.click('#gpnext'); for (i = 0; i < 9; i++) { await pickMove(true); if (i === 1) await shot(p, 'bj-right'); await p.click('#gpnext'); } await shot(p, 'bj-round'); ok('10 spots, then a result with what comes back', /4[.]5 of 10/.test(await p.innerText('#view')) && /Back tomorrow/.test(await p.innerText('#view')), await p.innerText('#view'));
+  await p.click('#gpplay'); await p.waitForTimeout(400); await shot(p, 'bj-bet'); await p.click('[data-stake="1"]');
   var turns = 0, seen = {}; for (i = 0; i < 400 && Object.keys(seen).length < 25; i++) { var r0 = await p.evaluate(function (i) { var b = document.querySelector('#bjagain'); if (b) { b.click(); return 'end' + BJ.st().hands; } var a = document.querySelectorAll('[data-do]'); a[i % a.length].click(); return 'x'; }, i); if (/end/.test(r0)) seen[r0] = 1; if (i === 9) await shot(p, 'bj-play'); }
   ok('25 hands by tapping, money and hands add up', await p.evaluate(function () { var h = HS.st(), l = h.log.filter(function (x) { return x.t === 'Blackjack'; }); return BJ.st().hands >= 25 && l.length === 1 && (h.busts > 0 || h.bank === 1000 + l[0].net) && document.querySelector('#main').scrollWidth <= innerWidth; }), Object.keys(seen).length);
-  for (i = 0; i < 60 && !(await p.$('[data-do]')); i++) await p.click('#bjagain'); await shot(p, 'bj-hand'); var held = await p.evaluate(function () { return JSON.stringify(BJ.st().hand.p); }); await p.waitForTimeout(300); await p.reload(); await p.waitForTimeout(900); await p.evaluate(function () { BJ.screen(); }); await p.waitForTimeout(400); await p.click('#bjplay'); await p.waitForTimeout(400);
+  for (i = 0; i < 60 && !(await p.$('[data-do]')); i++) await p.click('#bjagain'); await shot(p, 'bj-hand'); var held = await p.evaluate(function () { return JSON.stringify(BJ.st().hand.p); }); await p.waitForTimeout(300); await p.reload(); await p.waitForTimeout(900); await p.evaluate(function () { BJ.screen(); }); await p.waitForTimeout(400); await p.click('#gpplay'); await p.waitForTimeout(400);
   ok('closing the app mid-hand: the same hand is waiting', held === await p.evaluate(function () { return JSON.stringify(BJ.st().hand.p); }));
   for (i = 0; i < 300; i++) { var c0 = await p.evaluate(function () { var a = document.querySelector('[data-do=H]'), n = document.querySelector('.bjno'), e = document.querySelector('#bjagain'); if (e && n) return 1; (e || a).click(); }); if (c0) break; } await shot(p, 'bj-lost'); await p.evaluate(function () { App.back(); }); await p.waitForTimeout(400); await shot(p, 'bj-home');
   ok('blackjack stays off the daily plan', !(await plan(p)).some(function (i) { return i.k === 'cards'; })); ok('Games: no errors', !p.errs.length, p.errs); await p.context().close();
 
   }
-  if (PART !== 'games') {
+  if (!PART || PART === 'catan') { // Catan
+  var CT = require('../catan.js'), bad = [], wins = 0, gn = 0, i;
+  // the bots play whole games: every move legal, no card appears or vanishes, somebody reaches 10
+  for (i = 0; i < 40; i++) { var G = CT.create([8, 1, 1, 1], i % 4), n = 0;
+    while (G.ph !== 'over' && n++ < 4000) { var a = CT.think(G); if (!CT.legal(G, a)) { bad.push(a); break; } CT.apply(G, a); for (var r = 0; r < 5; r++) if (G.bank[r] + G.p.reduce(function (t, P) { return t + P.r[r]; }, 0) !== 19 || G.bank[r] < 0) bad.push('cards ' + r); if (bad.length) break; }
+    if (G.ph !== 'over' || CT.points(G, G.win) < 10) bad.push('unfinished'); else { gn++; if (G.win === 0) wins++; } }
+  ok('Catan: 40 whole games, every move legal, no card lost', !bad.length && gn === 40, bad.slice(0, 3)); ok('the strongest bot beats three beginners: ' + wins + ' of 40 (10 would be even)', wins >= 15, wins);
+  // rules worth checking one by one, on an empty board with cards in hand
+  var T = function () { var G = CT.create([8, 8, 8, 8], 0); G.ph = 'main'; G.cur = 0; G.step = 8; return G; }, give = function (G, p, c) { c.forEach(function (x, r) { G.p[p].r[r] += x; G.bank[r] -= x; }); }, out = {};
+  G = T(); var path_ = [], at = CT.VX.findIndex(function (x) { return x.h.length === 3; }), vs = [at]; // a road of 5 through different corners
+  while (path_.length < 5) { var nx = CT.VX[at].e.filter(function (e) { var o = CT.ED[e].a === at ? CT.ED[e].b : CT.ED[e].a; return vs.indexOf(o) < 0; })[0]; path_.push(nx); at = CT.ED[nx].a === at ? CT.ED[nx].b : CT.ED[nx].a; vs.push(at); }
+  path_.forEach(function (e) { G.eo[e] = 0; }); out.five = CT.longest(G, 0); G.vo[vs[2]] = 1; G.vl[vs[2]] = 1; out.cut = CT.longest(G, 0);
+  G = T(); give(G, 0, [1, 1, 1, 1, 0]); G.vo[vs[0]] = 1; G.vl[vs[0]] = 1; G.eo[path_[0]] = 0; out.near = CT.legal(G, { t: 'S', v: vs[1] }); G.eo[path_[1]] = 0; out.far = CT.legal(G, { t: 'S', v: vs[2] });
+  G = T(); give(G, 0, [0, 0, 1, 1, 1]); G.deck.push(0); CT.apply(G, { t: 'D' }); out.newcard = CT.legal(G, { t: 'kn' });
+  G = T(); give(G, 0, [4, 0, 0, 0, 0]); G.vo = G.vo.map(function () { return -1; }); out.four = CT.legal(G, { t: 'bank', g: 0, r: 1 }); G.p[0].r[0]--; G.bank[0]++; out.three = CT.legal(G, { t: 'bank', g: 0, r: 1 });
+  ok('Catan rules: a settlement cuts a road, two edges apart, no card the turn it’s bought, 4 for 1', out.five === 5 && out.cut === 3 && !out.near && out.far && !out.newcard && out.four && !out.three, out);
+
+  p = await open(saves.old()); await p.evaluate(function () { App.tab('games'); }); await p.waitForTimeout(100); await shot(p, 'games-catan'); await p.click('[data-g]:has-text("Catan")'); await p.waitForTimeout(450); await shot(p, 'ct-new');
+  // every idea can be asked at every difficulty, with whole sentences
+  var ask = await p.evaluate(function () { var out = []; Object.keys(CA.IDEAS).forEach(function (id) { for (var i = 0; i < 24; i++) { var x = CA.ASK[id](i % 3), h = x.show(); if (/NaN|undefined|null|Infinity/.test(h)) out.push(id + ': ' + h.replace(/<svg.*?<\/svg>/g, '').slice(0, 200)); } }); return out; });
+  ok('all 10 Catan ideas can be asked, at every difficulty', !ask.length, ask.slice(0, 2));
+  // answer each one through the screen, badly and well, and read what the coach says
+  var say = [], tall = 0, asked = {};
+  for (var id of await p.evaluate(function () { return Object.keys(CA.IDEAS); })) for (var k = 0; k < 3; k++) {
+    var res = await p.evaluate(function (a) {
+      App.S.ct = { sp: {} }; Object.keys(CA.IDEAS).forEach(function (k) { App.S.ct.sp[k] = { s: 1, due: k === a.id ? 1 : 99999, last: 1, miss: 0 }; }); App.tab('games'); CA.screen(); document.querySelector('#gpprac').click();
+      var q = document.querySelectorAll('.gpq')[1], inp = q.querySelector('input'), o; if (inp) { if (a.k) { q.querySelector('#ctstuck').click(); q = document.querySelectorAll('.gpq')[1]; o = q.querySelectorAll('[data-n],button'); } else { inp.value = '997'; q.querySelector('#cto').click(); return 1; } }
+      o = o || q.querySelectorAll('[data-n]'); if (o.length) { o[a.k % o.length].click(); return 2; }
+      if (q.querySelector('[data-r]')) { for (var i = 0; i < 60 && q.querySelector('#ctd').disabled; i++) { var c = q.querySelectorAll('[data-r]:not(.none)'); c[(a.k + i) % c.length].click(); } q.querySelector('#ctd').click(); return 3; }
+      var b = document.querySelector('.ctb'), R = b.getBoundingClientRect(); for (i = 0; i < 40 && q.querySelector('#cto').disabled; i++) { b = document.querySelector('.ctb'); b.dispatchEvent(new MouseEvent('click', { clientX: R.left + R.width * (.2 + (i * .37 + a.k * .19) % .6), clientY: R.top + R.height * (.2 + (i * .23) % .6), bubbles: true })); } q.querySelector('#cto').click(); return 4; }, { id: id, k: k });
+    await p.waitForTimeout(30); var got = await p.evaluate(function () { var n = document.querySelector('#gpnext'), t = document.querySelector('.panel'); return { t: t ? t.innerText : '', b: n ? n.getBoundingClientRect().bottom : 0, h: innerHeight, w: document.querySelector('#main').scrollWidth <= innerWidth }; });
+    if (!got.b || got.t.length < 40 || /NaN|undefined|null|Infinity/.test(got.t) || !got.w) say.push(id + ' ' + res + ': ' + got.t); if (got.b > got.h) tall++; asked[id] = 1; if (k === 1) await shot(p, 'ct-' + id);
+  }
+  ok('every Catan answer gets a reason (30 answers through the screen)', !say.length, say.slice(0, 3)); ok('the reason and Next fit the screen (' + tall + ' of 30 need a scroll)', tall <= 3, tall);
+
+  // damaged Catan progress, field by field
+  var dam = await p.evaluate(function () { var out = [], g = Object.assign(CT.create([2, 2, 2, 2], 0), { miss: [], dec: [0, 0] }), cut = function (f) { var x = JSON.parse(JSON.stringify(g)); f(x); return x; };
+    [null, 5, 'x', [], { lv: 'high', games: -1, wins: 9, sp: 3, win: 'no', game: 'gone' }, { game: { hx: [] } }, { game: cut(function (x) { x.p.pop(); }) }, { game: cut(function (x) { x.bank[0] = 3; }) }, { game: cut(function (x) { delete x.eo; }) }, { game: cut(function (x) { x.cur = 7; }) }].forEach(function (s, i) { App.S.ct = s; try { App.tab('games'); CA.screen(); var b = CA.st(); if (b.game || !(b.lv >= 1 && b.lv <= 8) || b.wins > b.games) out.push(i); } catch (e) { out.push(i + ' ' + e.message); } });
+    App.S.ct = { game: g, lv: 3, games: 4, wins: 2 }; var b = CA.st(); if (!b.game || b.lv !== 3 || b.wins !== 2) out.push('good one lost'); return out; });
+  ok('damaged Catan progress: repaired, a good game kept', !dam.length, dam);
+
+  // a whole game by tapping, closed and reopened on the way
+  var step = function () { // one tap, the way a person would make it
+    var q = function (s) { return document.querySelector(s); }, G = App.S.ct.game; if (q('#ctagain')) return 'end';
+    var m = q('#modal [data-q],#modal [data-c]') || q('#modal #gpok') || q('#modal [data-r]'); if (m) { m.click(); return 'sheet'; } if (q('#cttr')) { App.closeModal(); return 'sheet'; }
+    if (q('#ctyes')) { (Math.random() < .5 ? q('#ctyes') : q('#ctno')).click(); return 'offer'; } if (q('#ctd')) { var c = CT.discard(G, 0, G.owe[0]); for (var r = 0; r < 5; r++) while (c[r]--) q('[data-r="' + r + '"]').click(); q('#ctd').click(); return 'disc'; }
+    if (G.cur !== 0 || G.ph === 'disc') return 'wait'; if (q('#ctr')) { q('#ctr').click(); return 'roll'; } var a = CT.think(G); if (a.t === 'swap') a = { t: 'end' };
+    if (q('#ctgo')) { var x, y, R = q('.ctb').getBoundingClientRect(), k = R.width / 10.5; if (a.h !== undefined) { x = CT.HX[a.h].x; y = CT.HX[a.h].y; } else if (a.v !== undefined) { x = CT.VX[a.v].x; y = CT.VX[a.v].y; } else if (a.e !== undefined) { var e = CT.ED[a.e]; x = (CT.VX[e.a].x + CT.VX[e.b].x) / 2; y = (CT.VX[e.a].y + CT.VX[e.b].y) / 2; } else { q('#ctx').click(); return 'cancel'; }
+      q('.ctb').dispatchEvent(new MouseEvent('click', { clientX: R.left + (x + 5.25) * k, clientY: R.top + (y + 4.75) * k, bubbles: true })); if (q('#ctgo').disabled) return 'MISSED ' + JSON.stringify(a); q('#ctgo').click(); return 'place'; }
+    if (a.t === 'bank') { CT.apply(G, a); App.back(); CA.play(); return 'bank'; } if ('RSCD'.indexOf(a.t) >= 0) { q('[data-a=' + a.t + ']').click(); return 'pick'; } if (a.t === 'end') { q('#cte').click(); return 'pass'; } q('[data-a=card]').click(); return 'card'; };
+  var fastOn = function () { var st = window.setTimeout; window.setTimeout = function (f, t) { return st(f, t >= 500 && t <= 750 ? 15 : t === 60 ? 5 : t); }; App.tab('games'); CA.screen(); }; // the bots’ pauses, shortened
+  await p.evaluate(function () { App.S.ct = null; }); await p.evaluate(fastOn); await p.click('#gpplay'); await p.waitForTimeout(500); await shot(p, 'ct-start');
+  var did = {}, reopened = null, t1 = Date.now(), last = '', high = 0; while (Date.now() - t1 < 60000) { last = await p.evaluate(step); did[last] = (did[last] || 0) + 1; if (/end|MISSED/.test(last)) break; if (last === 'wait') await p.waitForTimeout(10);
+    if (did[last] === 1 && /offer|disc|pick|roll/.test(last)) await shot(p, 'ct-play-' + last); if (last === 'pass') { high = Math.max(high, await p.evaluate(function () { var l = document.querySelector('#cth,#ctr,#ctgo,#ctyes'); return l ? l.getBoundingClientRect().bottom - innerHeight : 0; })); }
+    if (did.pass === 4 && reopened === null) { var gone = await p.evaluate(function () { App.save(); return JSON.stringify([App.S.ct.game.vo, App.S.ct.game.eo, App.S.ct.game.round]); }); await p.evaluate(function () { App.back(); }); await p.waitForTimeout(100); await p.reload(); await p.waitForTimeout(900); reopened = gone === await p.evaluate(function () { return JSON.stringify([App.S.ct.game.vo, App.S.ct.game.eo, App.S.ct.game.round]); }); await p.evaluate(fastOn); ok('the game is waiting after closing the app', reopened && /Finish your game/.test(await p.innerText('#gpplay')), reopened); await p.click('#gpplay'); await p.waitForTimeout(500); } }
+  await shot(p, 'ct-over'); ok('a whole Catan game by tapping', last === 'end' && await p.evaluate(function () { var b = CA.st(); return b.games === 1 && !b.game && /right/.test(document.querySelector('#view').innerText); }), did); ok('the buttons stay on the screen', high <= 0, high);
+  await p.evaluate(function () { App.back(); }); await p.waitForTimeout(400); await shot(p, 'ct-home'); ok('the bottom bar is back after the game', await p.evaluate(function () { return !document.body.classList.contains('full') && document.querySelector('#tabs').getBoundingClientRect().height > 0; }));
+  ok('Catan stays off the daily plan', !(await plan(p)).some(function (i) { return i.k === 'catan'; })); ok('Catan: no errors', !p.errs.length, p.errs); await p.context().close();
+  }
+  if (!PART || PART === 'app') {
   // ---- next day: a fresh plan, and the promised new idea is the one asked
   p = await open((function () { var s = saves.old(); s.pace = { k: {}, days: {}, goal: 0, plan: { d: '2020-01-01', items: [{ k: 'mkt', kind: 'new', label: 'x', why: 'y', n: 3 }] } }; return s; })());
   ok('a new day builds a new plan', await p.evaluate(function () { return PC.plan().d === App.dayKey(new Date()) && PC.plan().items[0].label !== 'x'; }));
@@ -200,7 +259,7 @@ var server = http.createServer(function (q, r) { var u = q.url.split('?')[0].rep
   p = await open(saves.old(), { serviceWorkers: 'allow' }); await p.waitForFunction(function () { return navigator.serviceWorker.controller; }); await p.context().setOffline(true); await new Promise(function (r) { server.close(r); server.closeAllConnections(); });
   var t0 = Date.now(); await p.reload(); await p.waitForSelector('#go'); var ms = Date.now() - t0; await p.waitForTimeout(250); ok('the logo leaves as soon as Home is ready', await p.evaluate(function () { return !document.getElementById('splash'); })); ok('opens with no internet (' + ms + ' ms)', ms < 3000, ms);
   await p.click('#go'); await p.waitForTimeout(500); await pass_(p); await answer(); ok('works with no internet, no errors', !p.errs.length && (await plan(p))[0].n === 1, p.errs);
-  ok('games open with no internet', await p.evaluate(async function () { App.tab('games'); BJ.screen(); document.querySelector('#bjprac').click(); return !!document.querySelector('[data-do=H]'); }) && !p.errs.length, p.errs);
+  ok('games open with no internet', await p.evaluate(async function () { App.tab('games'); BJ.screen(); document.querySelector('#gpprac').click(); var bj = !!document.querySelector('[data-do=H]'); CA.play(); return bj && !!document.querySelector('.ctb'); }) && !p.errs.length, p.errs);
   }
   await browser.close(); server.close();
   console.log('\n' + pass + ' passed, ' + fails.length + ' failed' + (fails.length ? ': ' + fails.join('; ') : '')); process.exit(fails.length ? 1 : 0);
