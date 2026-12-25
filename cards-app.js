@@ -101,8 +101,8 @@ var CG = (function () {
     var acts = T.acts(G), i; if (!r || !r.some(function (x) { return same(T, x.a, a); })) { if (!acts.some(function (x) { return same(T, x, a); })) acts.push(a); r = CS.price(T.M.E, G, ME, acts, n || 60, 260); }
     var me = r.filter(function (x) { return same(T, x.a, a); })[0], bar = Math.max(T.T, 2 * me.se), ok = me === r[0] || me.gap <= bar, id = G.ph === 'pass' ? 'pass' : G.ph === 'swap' ? 'swap' : T.sort(G, r[0].a, a), b = ok ? a : r[0].a, credit = ok ? 1 : me.gap < 2.5 * T.T ? .5 : 0, k = b === a ? r[0].a : b;
     var cost = 'about ' + near(me.gap) + ' ' + (near(me.gap) === '1' ? T.what[0] : T.what[1]), why = ''; // when it was right, explain what was played; when not, what was better
-    if (id === 'pass') why = ok ? 'That pass leaves you about ' + near(Math.max(0, -me.m)) + ' points on average.' : 'Better: ' + names(r[0].a.pass) + '. Your three cost ' + cost + ' more on average.'; else if (id === 'swap') why = ok ? 'Those were holding you back the most.' : 'Better: ' + names(r[0].a.cs) + '. Yours cost ' + cost + ' on average.';
-    else why = (ok ? '' : 'Better: ' + label(T, G, r[0].a) + '. ' + GP.cap(label(T, G, a)) + ' cost ' + cost + ' on average. ') + T.because(G, id, b, a);
+    if (G.ph === 'pass') why = ok ? 'That pass leaves you about ' + near(Math.max(0, -me.m)) + ' points on average.' : 'Better: ' + names(r[0].a.pass) + '. Your three cost ' + cost + ' more on average.'; else if (G.ph === 'swap') why = ok ? 'Those were holding you back the most.' : 'Better: ' + names(r[0].a.cs) + '. Yours cost ' + cost + ' on average.';
+    else why = (ok ? '' : 'Better: ' + label(T, G, r[0].a) + '. ' + GP.cap(label(T, G, a)) + ' cost ' + cost + ' on average. ') + (T.because(G, id, b, a) || (ok ? 'Of everything you could play, ' + label(T, G, a) + ' does as well as any on average.' : ''));
     for (i = 0; i < r.length && r[i].gap <= Math.max(T.T, 2 * r[i].se); i++); return { id: id, credit: credit, why: why.trim(), best: k, trivial: i >= r.length, r: r, gap: ok ? 0 : me.gap };
   }
   function judgeBid(G, b) {
