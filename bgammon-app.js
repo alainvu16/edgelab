@@ -8,7 +8,7 @@ var BM = (function () {
   function die() { return 1 + CS.rnd(6); }
   function pos(G) { return G.cur === ME ? G.b : BG.flip(G.b); } // seen by whoever is to play
   function set(G, x) { G.b = G.cur === ME ? x : BG.flip(x); }
-  function mayDouble(G) { return (G.own === -1 || G.own === G.cur) && G.score[0] < TO - 1 && G.score[1] < TO - 1 && G.cube < 4; }
+  function mayDouble(G) { var g = T.L.st().g; if (g && !g.n) return false; /* no doubling in your first lesson */ return (G.own === -1 || G.own === G.cur) && G.score[0] < TO - 1 && G.score[1] < TO - 1 && G.cube < 4; }
 
   // ---------- the board ----------
   var W = 26, X0 = 4, BAR = 22, TOP = 8, BOT = 292, R = 12;
@@ -64,7 +64,7 @@ var BM = (function () {
     if (stuck(G)) { var me = G.cur === ME, d = G.dice.join(' and '); moved(G, pos(G), []); return (me ? 'You rolled ' : 'They rolled ') + d + ': no move'; }
     if (G.ph === 'take') { var g = chances(G.b), noise = (8 - G.lv) * .05 * (Math.random() * 2 - 1); if (-BG.eq(g) + noise > -.56) { G.cube *= 2; G.own = 1; roll(G); return 'They take it. You play for ' + G.cube; } pay(G, ME, G.cube, 0); return 'They quit'; }
     if (G.ph === 'roll') { if (mayDouble(G)) { var e = BG.eq(chances(BG.flip(G.b))) + (8 - G.lv) * .05 * (Math.random() * 2 - 1); if (e >= .4 && e < 1.1) { G.ph = 'take'; return 'They double'; } } roll(G); return 'They rolled ' + G.dice.join(' and '); }
-    var p = BG.choose(pos(G), G.dice[0], G.dice[1], G.lv); moved(G, p.x, p.m); return 'They played ' + moveName(p.m) + (p.x.op[25] ? ' and hit you' : '');
+    var p = BG.choose(pos(G), G.dice[0], G.dice[1], G.lv); moved(G, p.x, p.m); var hit = p.x.op[25]; return T.L.st().g ? (hit ? 'They moved and hit you' : 'They moved, see the lines') : 'They played ' + moveName(p.m) + (hit ? ' and hit you' : '');
   }
   function okSide(a) { return Array.isArray(a) && a.length === 26 && a.every(function (x) { return int(x, 0, 15); }) && a.reduce(function (t, x) { return t + x; }, 0) === 15; }
 
@@ -78,7 +78,7 @@ var BM = (function () {
     mine: function (G) { return G.ph === 'take' ? G.cur === 1 : G.cur === ME && G.ph !== 'done' && !stuck(G); }, done: function (G) { return G.ph === 'done'; }, win: function (G) { return G.score[0] >= TO ? 0 : G.score[1] >= TO ? 1 : -1; },
     view: function (G, o) {
       var res = o.res, b = res && res.j.best, show = b ? { last: b.m } : G.last && G.last.by === 1 && G.cur === ME && !o.quiz ? { last: G.last.m.map(function (m) { return [25 - m[0], 25 - m[1]]; }), lastC: '#e08a7a' } : {};
-      return GT.seats([['You', BG.pips(G.b.me) + ' pips', s(G.score[0], 'point'), G.cur === ME], ['Cube', G.cube, G.own < 0 ? 'in the middle' : G.own === ME ? 'yours' : 'theirs'], ['Bot', BG.pips(G.b.op) + ' pips', s(G.score[1], 'point'), G.cur === 1]].slice(0, 3)) + '<div id="bgw">' + board(G.b, show) + '</div>' + (o.quiz && G.ph !== 'move' ? '' : dice(G.ph === 'move' ? G.dice : null));
+      var g = T.L.st().g; return (g && !g.seen.pips ? '' : GT.seats([['You', BG.pips(G.b.me) + ' pips', s(G.score[0], 'point'), G.cur === ME], ['Cube', G.cube, G.own < 0 ? 'in the middle' : G.own === ME ? 'yours' : 'theirs'], ['Bot', BG.pips(G.b.op) + ' pips', s(G.score[1], 'point'), G.cur === 1]].slice(0, 3))) + '<div id="bgw">' + board(G.b, show) + '</div>' + (o.quiz && G.ph !== 'move' ? '' : dice(G.ph === 'move' ? G.dice : null));
     },
     choose: function (d, G, go, o) {
       if (G.ph === 'take') { d.innerHTML = '<div class="ctend"><button class="btn" id="bgq">Quit, lose ' + G.cube + '</button><button class="btn primary" id="cggo">Take, play for ' + G.cube * 2 + '</button></div>'; $('#bgq', d).onclick = function () { go({ take: false }); }; $('#cggo', d).onclick = function () { go({ take: true }); }; return; }
@@ -90,7 +90,7 @@ var BM = (function () {
       }
       (function draw() {
         var y = now(), N = nexts(), full = steps.length === need, w = $('#bgw', o.v); if (from && !N.some(function (n) { return n.from === from; })) from = 0; if (!from && N.length && y.x.me[25]) from = 25;
-        w.innerHTML = board(y.x, { from: from, to: N.filter(function (n) { return n.from === from; }).map(function (n) { return n.to; }), tap: true });
+        w.innerHTML = board(y.x, { last: T.L.st().g && !steps.length && !from && G.last && G.last.by === 1 ? G.last.m.map(function (m) { return [25 - m[0], 25 - m[1]]; }) : null, lastC: '#e08a7a', from: from, to: N.filter(function (n) { return n.from === from; }).map(function (n) { return n.to; }), tap: true });
         d.innerHTML = '<div class="ctend"><button class="btn" id="bgu"' + (steps.length ? '' : ' disabled') + '>Undo</button><button class="btn primary" id="cggo"' + (full ? '' : ' disabled') + '>' + (full ? 'Play it' : from ? 'Tap where it goes' : 'Tap a checker') + '</button></div>';
         $$('[data-p]', w).forEach(function (e) { e.onclick = function () { var p = +e.dataset.p, hit = from && N.filter(function (n) { return n.from === from && n.to === p; }).sort(function (a, b) { return a.m[2] - b.m[2]; })[0]; if (hit) { steps.push(hit); from = 0; } else if (p && N.some(function (n) { return n.from === p; })) from = from === p ? 0 : p; else from = 0; draw(); }; });
         $('#bgu', d).onclick = function () { steps.pop(); from = 0; draw(); }; $('#cggo', d).onclick = function () { if (full) go({ x: now().x, m: steps.map(function (n) { return n.m; }) }); };
@@ -98,6 +98,8 @@ var BM = (function () {
     },
     opts: function (G, x) { if (G.ph === 'take') return [{ a: { take: true }, t: 'Take it' }, { a: { take: false }, t: 'Quit' }]; if (G.ph === 'roll') return [{ a: { dbl: true }, t: 'Double' }, { a: { dbl: false }, t: 'Just roll' }]; return CS.shuffle([x.r[0]].concat(CS.shuffle(x.r.slice(1, 7)).slice(0, 2))).map(function (p) { return { a: { x: p.x, m: p.m }, t: moveName(p.m) }; }); },
     coach: function (G, a, r) { return G.ph === 'take' ? judgeTake(G, a) : G.ph === 'roll' ? judgeCube(G, a) : judgeMove(G.b, G.dice, a.x, r); },
+    plain: function (t) { return t.replace(/^Better: .*?\. It wins/, 'There’s a better move. It wins').replace(/^[^.]*? wins (\d+%) of the time\./, 'It wins $1 of the time.'); }, // no move notation while you learn
+    tell: function (G, a) { return G.ph === 'roll' ? 'Just roll' : G.ph === 'take' ? 'Take it' : 'Follow the green lines'; }, show: function (G, a, v) { if (a.m) $('#bgw', v).innerHTML = board(G.b, { last: a.m }); },
     apply: function (G, a) { if (G.ph === 'take') { if (a.take) { G.cube *= 2; G.own = ME; roll(G); return 'You play for ' + G.cube; } pay(G, 1, G.cube, 0); return ''; } if (G.ph === 'roll') { if (a.dbl) { G.ph = 'take'; return 'You double'; } roll(G); return 'You rolled ' + G.dice.join(' and '); } moved(G, a.x, a.m); return ''; },
     bot: bot, line: function (G, said) { return G.ph === 'take' ? 'They double. Play for ' + G.cube * 2 + ', or quit?' : G.ph === 'roll' ? (said && /They/.test(said) ? said + '. ' : '') + 'Your turn' : /They/.test(said || '') ? said : 'You rolled ' + G.dice.join(' and '); },
     result: function (G) { var g = G.got, me = g.p === ME, w = T.win(G); return [w === 0 ? 'You won the match' : w === 1 ? 'The bot won the match' : me ? 'You won ' + s(g.n, 'point') : 'You lost ' + s(g.n, 'point'), g.how === 0 ? (me ? 'They quit when you doubled.' : 'You quit when they doubled.') : g.how === 1 ? (me ? 'First to clear the board.' : 'They cleared the board first.') : (me ? 'They hadn’t' : 'You hadn’t') + ' taken a checker off, so it counts ' + (g.how === 2 ? 'double.' : 'triple.'), [['You', s(G.score[0], 'point')], ['Bot', s(G.score[1], 'point')]]]; },

@@ -11,6 +11,7 @@ blackjack.js   Games page: blackjack against a dealer, with a coach that prices 
 catan.js       Catan: rules, board, bots and what a position is worth (K holds the bots' settings; tests/catan-lab.js measures a change)
 catan-app.js   Catan on the screen: the game, the coach, 10 practice ideas. Off the daily plan
 gametable.js   One table for the other games against bots: the saved match, bot turns, coach note, take back, end screen
+guide.js       Learn a game by playing it: the notes for each rule and when they show, and the single moves before Go and bridge. Progress in S[game].g
 cardsim.js     Looking ahead in card games: deal the unseen cards many times, play them out, average. Bots and coach use the same
 tricks.js, daihin.js, tienlen.js, cards-app.js   spades and hearts, Daihinmin (house rules on or off), Tien Len, and their table
 bridge.js, bridge-app.js   Bridge: bidding rules (one list for bots, coach and explanations), play, duplicate scoring
@@ -37,5 +38,5 @@ sw.js          the offline copy
 RULES FOR CHANGES
 - Never reorder or delete bank questions: saved progress uses their positions. Add new ones at the end.
 - When an app file changes, raise ?v= in index.html and V in sw.js to the same number.
-- Run the checks first: node tests/run.js (needs Node and Playwright; add app, games, catan, learn, cards or table for one part). They use made-up saves in tests/saves.js.
+- Run the checks first: node tests/run.js (needs Node and Playwright; add app, games, catan, learn, cards, table or guide for one part). They use made-up saves in tests/saves.js.
 - This repo is public: no tokens, no real progress.
