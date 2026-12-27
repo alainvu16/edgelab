@@ -914,7 +914,7 @@ var App = (function () {
   function dragSheet(sh) {
     var y0 = null, dy = 0, at = 0;
     sh.addEventListener('touchstart', function (e) { y0 = sh.scrollTop <= 0 && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) ? e.touches[0].clientY : null; dy = 0; at = Date.now(); }, { passive: true });
-    sh.addEventListener('touchmove', function (e) { if (y0 === null) return; dy = e.touches[0].clientY - y0; if (dy <= 0) { sh.style.transform = ''; if (dy < -6) y0 = null; return; } e.preventDefault(); sh.style.transition = 'none'; sh.style.transform = 'translateY(' + dy + 'px)'; }, { passive: false });
+    sh.addEventListener('touchmove', function (e) { if (y0 === null) return; dy = e.touches[0].clientY - y0; if (dy <= 0) { sh.style.transform = ''; if (dy < -6) y0 = null; return; } if (dy < 9 && !sh.style.transform) return; /* a finger that slips a little is still a tap */ e.preventDefault(); sh.style.transition = 'none'; sh.style.transform = 'translateY(' + dy + 'px)'; }, { passive: false });
     function end() { if (y0 === null) return; y0 = null; if (dy > 110 || (dy > 30 && dy / (Date.now() - at) > .6)) return closeModal(dy); sh.style.transition = 'transform .25s ' + EASE; sh.style.transform = ''; }
     sh.addEventListener('touchend', end); sh.addEventListener('touchcancel', end);
   }
