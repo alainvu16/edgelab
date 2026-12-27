@@ -9,7 +9,7 @@ var GD = (function () {
   function can(G, h) { return h.some(function (c) { return (c & 3) === led(G); }); }
 
   // ---------- trick games ----------
-  var FOLLOW = 'The first card sets the suit. Play the same suit if you have it; cards you can’t play are dimmed.';
+  var FOLLOW = 'The first card sets the suit. Play the same suit if you have it.';
   var spades = [
     ['bid', 'How many tricks?', function (G) { return G.ph === 'bid'; }, 'A trick is one card from each player, and the best card takes it. Say how many you’ll win: one for each ace, most kings, and one for each spade past three.'],
     ['follow', 'Follow the suit', function (G) { return G.ph === 'play' && G.t.length && can(G, G.h[0]); }, function (G) { return FOLLOW + ' The highest ' + SN[led(G)].slice(0, -1) + ' wins, unless somebody plays a spade.'; }],
